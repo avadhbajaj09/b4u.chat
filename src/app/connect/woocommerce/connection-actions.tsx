@@ -11,8 +11,8 @@ function connectionError(status: number, code?: string) {
   return 'B4U Cloud could not update this connection. Try again in a moment.'
 }
 
-export function ConnectionActions({ id, pending, enabled, canSend, offerTemplates }: {
-  id: string; pending?: boolean; enabled?: boolean; canSend?: boolean; offerTemplates?: boolean
+export function ConnectionActions({ id, pending, enabled, canSend, offerTemplates, templateAccess }: {
+  id: string; pending?: boolean; enabled?: boolean; canSend?: boolean; offerTemplates?: boolean; templateAccess?: boolean
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -21,6 +21,7 @@ export function ConnectionActions({ id, pending, enabled, canSend, offerTemplate
   async function change(action: string) {
     if (action === 'disconnect' && !window.confirm('Disconnect this store and remove its event history?')) return
     if (action === 'templates' && !window.confirm('Submit the missing WooCommerce message templates to Meta for approval?')) return
+    if (action === 'allow_templates' && !window.confirm('Allow this WordPress site to view workspace templates and submit new text templates to Meta for approval?')) return
     setBusy(true)
     setNotice('')
     setError('')
@@ -60,6 +61,10 @@ export function ConnectionActions({ id, pending, enabled, canSend, offerTemplate
             {enabled ? 'Pause sending' : 'Enable WhatsApp sending'}
           </button>
           {offerTemplates && <button className={button} disabled={busy} onClick={() => change('templates')}>Submit starter templates</button>}
+          <button className={button} disabled={busy}
+            onClick={() => change(templateAccess ? 'revoke_templates' : 'allow_templates')}>
+            {templateAccess ? 'Revoke WordPress template access' : 'Allow WordPress template creation'}
+          </button>
           <button className={button} disabled={busy} onClick={() => change('disconnect')}>Disconnect</button>
         </>
       )}

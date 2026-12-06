@@ -3,6 +3,16 @@ import type { z } from 'zod'
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts'
 import { type AutomationEvent, automationSettings, recoveredEvent } from './events'
 
+// This workspace-owned flag is stored beside the automation settings and
+// is preserved when a WordPress site saves its rules.
+export const wordpressTemplateAccess = '_wordpress_template_creation'
+
+export function templateAccessGranted(settings: Record<string, unknown> | null) {
+  const permission = settings?.[wordpressTemplateAccess]
+  return typeof permission === 'object' && permission !== null
+    && 'enabled' in permission && permission.enabled === true
+}
+
 export const baseAutomations = {
   order_placed: { enabled: true },
   payment_due: { enabled: true },
@@ -11,7 +21,10 @@ export const baseAutomations = {
 }
 
 export function currentSettings(settings: unknown) {
-  const parsed = automationSettings.safeParse(settings)
+  const rules = typeof settings === 'object' && settings !== null && !Array.isArray(settings)
+    ? Object.fromEntries(Object.entries(settings).filter(([key]) => key !== wordpressTemplateAccess))
+    : settings
+  const parsed = automationSettings.safeParse(rules)
   return { ...baseAutomations, ...(parsed.success ? parsed.data : {}) } as z.infer<typeof automationSettings>
 }
 

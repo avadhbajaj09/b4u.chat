@@ -4,7 +4,7 @@ Tags: whatsapp, woocommerce, ecommerce, automation, chat
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPL-3.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -52,6 +52,10 @@ Site credentials are encrypted with keys derived from the WordPress salts. Encry
 Deactivation stops the queue runner and retains data so reactivation can resume. Disconnect in B4U Connect before uninstalling to revoke the cloud credential. Uninstall deletes the settings and queue tables for the current site. Existing WooCommerce orders and their consent records remain governed by your WooCommerce retention settings.
 
 == Changelog ==
+
+= 0.3.0 =
+* Adds guided setup, a template library and a text template editor with sample previews.
+* Lets a workspace administrator grant and revoke a site’s permission to submit templates through B4U Cloud.
 
 = 0.2.0 =
 * Adds WordPress-only installation with widgets and an administrator dashboard.

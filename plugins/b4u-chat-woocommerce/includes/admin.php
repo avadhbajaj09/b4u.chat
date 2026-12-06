@@ -21,6 +21,7 @@ add_action(
 	static function ( string $screen ): void {
 		if ( 'toplevel_page_b4u-chat' === $screen ) {
 			wp_enqueue_style( 'b4u-connect-admin', plugins_url( 'assets/admin.css', PLUGIN ), array(), VERSION );
+			wp_enqueue_script( 'b4u-connect-templates', plugins_url( 'assets/admin-templates.js', PLUGIN ), array(), VERSION, true );
 		}
 	}
 );
@@ -76,19 +77,24 @@ function settings(): void {
 	$tab    = sanitize_key( wp_unslash( $_GET['tab'] ?? 'overview' ) );
 	$tabs   = array(
 		'overview'     => __( 'Overview', 'b4u-chat-woocommerce' ),
-		'widget'       => __( 'WhatsApp widget', 'b4u-chat-woocommerce' ),
+		'templates'    => __( 'Templates', 'b4u-chat-woocommerce' ),
 		'automation'   => __( 'Automations', 'b4u-chat-woocommerce' ),
-		'integrations' => __( 'Integrations', 'b4u-chat-woocommerce' ),
 		'activity'     => __( 'Activity', 'b4u-chat-woocommerce' ),
+		'widget'       => __( 'WhatsApp widget', 'b4u-chat-woocommerce' ),
+		'integrations' => __( 'Integrations', 'b4u-chat-woocommerce' ),
 	);
 	$tab    = isset( $tabs[ $tab ] ) ? $tab : 'overview';
 	$store  = connection();
 	$health = get_option( 'b4u_connect_health', array() );
 	?>
 	<div class="wrap b4u-admin">
+		<hr class="wp-header-end">
 		<header class="b4u-header">
 			<h1>B4U Connect</h1>
 			<p><?php esc_html_e( 'WhatsApp and automation for your WordPress site.', 'b4u-chat-woocommerce' ); ?></p>
+			<?php if ( is_connected() ) : ?>
+				<span class="b4u-header-status"><?php echo ! empty( $store['enabled'] ) ? esc_html__( 'Live sending', 'b4u-chat-woocommerce' ) : esc_html__( 'Test mode', 'b4u-chat-woocommerce' ); ?></span>
+			<?php endif; ?>
 		</header>
 		<nav aria-label="<?php esc_attr_e( 'B4U Connect settings', 'b4u-chat-woocommerce' ); ?>" class="b4u-tabs">
 			<?php foreach ( $tabs as $id => $label ) : ?>
@@ -103,6 +109,9 @@ function settings(): void {
 				break;
 			case 'automation':
 				render_automations( $health );
+				break;
+			case 'templates':
+				render_templates( $health );
 				break;
 			case 'integrations':
 				render_integration_settings();
@@ -125,17 +134,26 @@ function admin_notice(): void {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Known message keys issued by the form handlers.
 	$key      = sanitize_key( wp_unslash( $_GET['b4u_notice'] ?? '' ) );
 	$messages = array(
-		'saved'              => __( 'Settings saved.', 'b4u-chat-woocommerce' ),
-		'checked'            => __( 'Connection checked. See the result below.', 'b4u-chat-woocommerce' ),
-		'invalid_phone'      => __( 'Enter a valid international phone number.', 'b4u-chat-woocommerce' ),
-		'rotated'            => __( 'The site credential was replaced and the previous credential was revoked.', 'b4u-chat-woocommerce' ),
-		'rotation_pending'   => __( 'The rotation response was interrupted. Refresh connection status to recover it.', 'b4u-chat-woocommerce' ),
-		'disconnected'       => __( 'The site credential was revoked and the site was disconnected.', 'b4u-chat-woocommerce' ),
-		'disconnect_pending' => __( 'Cloud revocation could not be confirmed. Check your connection and try again.', 'b4u-chat-woocommerce' ),
-		'pairing_failed'     => __( 'Connection could not start. Check that the site uses HTTPS and that B4U Cloud is reachable.', 'b4u-chat-woocommerce' ),
-		'cloud_unavailable'  => __( 'B4U Cloud did not respond. Retry when your connection is available.', 'b4u-chat-woocommerce' ),
-		'test_queued'        => __( 'Test queued. Check Activity for the result.', 'b4u-chat-woocommerce' ),
-		'queue_failed'       => __( 'Could not queue the test. Check the connection and site diagnostics.', 'b4u-chat-woocommerce' ),
+		'saved'                          => __( 'Settings saved.', 'b4u-chat-woocommerce' ),
+		'checked'                        => __( 'Connection checked. See the result below.', 'b4u-chat-woocommerce' ),
+		'invalid_phone'                  => __( 'Enter a valid international phone number.', 'b4u-chat-woocommerce' ),
+		'rotated'                        => __( 'The site credential was replaced and the previous credential was revoked.', 'b4u-chat-woocommerce' ),
+		'rotation_pending'               => __( 'The rotation response was interrupted. Refresh connection status to recover it.', 'b4u-chat-woocommerce' ),
+		'disconnected'                   => __( 'The site credential was revoked and the site was disconnected.', 'b4u-chat-woocommerce' ),
+		'disconnect_pending'             => __( 'Cloud revocation could not be confirmed. Check your connection and try again.', 'b4u-chat-woocommerce' ),
+		'pairing_failed'                 => __( 'Connection could not start. Check that the site uses HTTPS and that B4U Cloud is reachable.', 'b4u-chat-woocommerce' ),
+		'cloud_unavailable'              => __( 'B4U Cloud did not respond. Retry when your connection is available.', 'b4u-chat-woocommerce' ),
+		'test_queued'                    => __( 'Test queued. Check Activity for the result.', 'b4u-chat-woocommerce' ),
+		'queue_failed'                   => __( 'Could not queue the test. Check the connection and site diagnostics.', 'b4u-chat-woocommerce' ),
+		'templates_refreshed'            => __( 'Template status refreshed.', 'b4u-chat-woocommerce' ),
+		'template_submitted'             => __( 'Template submitted to Meta. Check its status in the library.', 'b4u-chat-woocommerce' ),
+		'template_confirmation_required' => __( 'Confirm submission before sending a template to Meta.', 'b4u-chat-woocommerce' ),
+		'template_invalid'               => __( 'Check the template name, language, message and sample values.', 'b4u-chat-woocommerce' ),
+		'template_permission_required'   => __( 'Template access is unavailable. Check this store’s permissions in B4U Cloud.', 'b4u-chat-woocommerce' ),
+		'template_exists'                => __( 'A template with this name and language already exists. Find it in the library or choose a new name.', 'b4u-chat-woocommerce' ),
+		'template_rate_limit'            => __( 'Too many submissions. Wait a minute and try again.', 'b4u-chat-woocommerce' ),
+		'template_submission_failed'     => __( 'B4U Cloud could not confirm submission. Check the template library before retrying.', 'b4u-chat-woocommerce' ),
+		'configuration_changed'          => __( 'Settings changed in B4U Cloud. Review the refreshed settings before saving again.', 'b4u-chat-woocommerce' ),
 	);
 	if ( isset( $messages[ $key ] ) ) {
 		echo '<div class="notice notice-info inline"><p>' . esc_html( $messages[ $key ] ) . '</p></div>';
@@ -150,6 +168,16 @@ function admin_notice(): void {
  */
 function render_overview( array $store, array $health ): void {
 	?>
+	<?php if ( is_connected() ) : ?>
+		<section class="b4u-card">
+			<h2><?php esc_html_e( 'Set up WhatsApp messages', 'b4u-chat-woocommerce' ); ?></h2>
+			<div class="b4u-cards b4u-steps">
+				<div><a href="<?php echo esc_url( tab_url( 'templates' ) ); ?>"><?php esc_html_e( 'Prepare a template', 'b4u-chat-woocommerce' ); ?></a><p><?php esc_html_e( 'Create a message and check its approval status.', 'b4u-chat-woocommerce' ); ?></p></div>
+				<div><a href="<?php echo esc_url( tab_url( 'automation' ) ); ?>"><?php esc_html_e( 'Choose when it sends', 'b4u-chat-woocommerce' ); ?></a><p><?php esc_html_e( 'Assign an approved template to an order or form event.', 'b4u-chat-woocommerce' ); ?></p></div>
+				<div><a href="<?php echo esc_url( tab_url( 'automation' ) . '#b4u-test-message' ); ?>"><?php esc_html_e( 'Try a test message', 'b4u-chat-woocommerce' ); ?></a><p><?php esc_html_e( 'Preview the message before turning on live sending.', 'b4u-chat-woocommerce' ); ?></p></div>
+			</div>
+		</section>
+	<?php endif; ?>
 	<div class="b4u-cards">
 		<section class="b4u-card">
 			<h2><?php esc_html_e( 'Workspace connection', 'b4u-chat-woocommerce' ); ?></h2>
@@ -233,7 +261,10 @@ function render_automations( array $health ): void {
 	}
 	?>
 	<section class="b4u-card">
+		<div class="b4u-toolbar">
 		<h2><?php esc_html_e( 'WhatsApp automations', 'b4u-chat-woocommerce' ); ?></h2>
+			<a href="#b4u-test-message" class="button"><?php esc_html_e( 'Test message', 'b4u-chat-woocommerce' ); ?></a>
+		</div>
 		<p><?php esc_html_e( 'Enable an event and choose an approved template. Enter the variable names in the order the template uses them.', 'b4u-chat-woocommerce' ); ?></p>
 		<?php options_form( 'automation' ); ?>
 		<table class="widefat striped">
@@ -275,7 +306,7 @@ function render_automations( array $health ): void {
 		</form>
 	</section>
 	<?php endif; ?>
-	<section class="b4u-card">
+	<section class="b4u-card" id="b4u-test-message">
 		<h2><?php esc_html_e( 'Test message', 'b4u-chat-woocommerce' ); ?></h2>
 		<?php options_form( 'test' ); ?>
 		<label><?php esc_html_e( 'Your test WhatsApp number', 'b4u-chat-woocommerce' ); ?> <input name="phone" type="tel" required placeholder="+442079460056"></label>
@@ -327,6 +358,12 @@ function save_admin_options(): void {
 	$tab     = $section;
 	$notice  = 'saved';
 	switch ( $section ) {
+		case 'template_create':
+		case 'template_starter':
+		case 'template_refresh':
+			$tab    = 'templates';
+			$notice = save_template_action( $section );
+			break;
 		case 'widget':
 			$raw   = sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) );
 			$phone = international_phone( $raw );
@@ -446,6 +483,10 @@ function save_automation_settings(): string {
 		),
 		$store['secret']
 	);
+	if ( 409 === $result['http'] ) {
+		refresh_connection();
+		return 'configuration_changed';
+	}
 	if ( 200 !== $result['http'] ) {
 		return 'cloud_unavailable';
 	}

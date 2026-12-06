@@ -2,7 +2,7 @@
 /**
  * Plugin Name: B4U Connect – WhatsApp & AI Automation for WordPress
  * Description: Connect WordPress and WooCommerce to B4U Cloud for WhatsApp and automation.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Author: b4u.chat
@@ -22,7 +22,7 @@ if ( function_exists( __NAMESPACE__ . '\\connection' ) ) {
 	return;
 }
 
-const VERSION       = '0.2.0';
+const VERSION       = '0.3.0';
 const PLUGIN        = __FILE__;
 const GROUP         = 'b4u-chat';
 const MIN_WC        = '8.9';
@@ -37,6 +37,7 @@ require_once __DIR__ . '/includes/connection.php';
 require_once __DIR__ . '/includes/widget.php';
 require_once __DIR__ . '/includes/integrations.php';
 require_once __DIR__ . '/includes/admin.php';
+require_once __DIR__ . '/includes/templates.php';
 require_once __DIR__ . '/includes/privacy.php';
 require_once __DIR__ . '/includes/account-consent.php';
 

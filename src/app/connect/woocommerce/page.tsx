@@ -2,8 +2,9 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { getCurrentAccount, UnauthorizedError } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/flows/admin-client'
-import { wordpressReport } from '@/lib/woocommerce/cloud'
+import { currentSettings, templateAccessGranted, wordpressReport } from '@/lib/woocommerce/cloud'
 import { presets } from '@/lib/woocommerce/events'
+import { extractTemplatePlaceholders } from '@/lib/whatsapp/template-validators'
 import { ConnectionActions } from './connection-actions'
 
 export const metadata = { title: 'WooCommerce', robots: { index: false, follow: false }, referrer: 'same-origin' as const }
@@ -23,7 +24,7 @@ export default async function WooCommerceConnections({ searchParams }: {
   const [pending, stores, whatsapp, templates] = await Promise.all([
     pair.success ? db.from('woocommerce_connections').select('id,site').eq('id', pair.data)
       .is('account_id', null).is('revoked_at', null).gt('expires_at', new Date().toISOString()).maybeSingle() : null,
-    db.from('woocommerce_connections').select('id,site,enabled').eq('account_id', ctx.accountId).is('revoked_at', null).order('created_at'),
+    db.from('woocommerce_connections').select('id,site,enabled,settings').eq('account_id', ctx.accountId).is('revoked_at', null).order('created_at'),
     db.from('whatsapp_config').select('phone_number_id').eq('account_id', ctx.accountId).limit(1),
     db.from('message_templates').select('name,category,status').eq('account_id', ctx.accountId)
       .eq('language', 'en_US').in('name', Object.values(presets).map(preset => preset.name)),
@@ -34,6 +35,11 @@ export default async function WooCommerceConnections({ searchParams }: {
   const ready = Object.values(presets).filter(preset => templates.data.some(template =>
     template.name === preset.name && template.category === preset.category && template.status === 'APPROVED',
   )).map(preset => preset.name)
+  const configuredTemplateIds = [...new Set(stores.data.flatMap(store =>
+    Object.values(currentSettings(store.settings)).flatMap(rule => rule?.enabled && rule.template_id ? [rule.template_id] : []),
+  ))]
+  const configuredTemplates = configuredTemplateIds.length ? await db.from('message_templates')
+    .select('id,category,body_text').eq('account_id', ctx.accountId).eq('status', 'APPROVED').in('id', configuredTemplateIds) : null
   const report = await wordpressReport(db, ctx.accountId).catch(() => null)
   const events = stores.data.length ? await db.from('woocommerce_events').select('event_type,status,delivery_status,created_at')
     .in('connection_id', stores.data.map(store => store.id)).order('created_at', { ascending: false }).limit(20) : null
@@ -53,14 +59,26 @@ export default async function WooCommerceConnections({ searchParams }: {
       <section className="space-y-3">
         <h2 className="font-semibold">Stores</h2>
         {!stores.data.length && !pending?.data && <p className="text-sm">Click Connect b4u.chat in WooCommerce to link your store.</p>}
-        {stores.data.map(store => (
-          <article key={store.id} className="rounded-xl border p-4">
+        {stores.data.map(store => {
+          const rules = currentSettings(store.settings)
+          const hasCustomTemplate = Object.entries(presets).some(([event, preset]) => {
+            const rule = rules[event as keyof typeof presets]
+            const template = configuredTemplates?.data?.find(row => row.id === rule?.template_id && row.category === preset.category)
+            if (!rule?.enabled || !template) return false
+            const slots = extractTemplatePlaceholders(template.body_text)
+            const variables = rule.variables ?? preset.values
+            return slots.length === variables.length && variables.every((_, index) => slots.includes(String(index + 1)))
+          })
+          return (
+          <article key={store.id} id={'store-' + store.id} className="rounded-xl border p-4">
             <h3 className="font-medium">{store.site}</h3>
             <p className="mt-1 text-sm">{store.enabled ? 'Live sending' : 'Test mode · no messages sent'}</p>
-            <ConnectionActions id={store.id} enabled={store.enabled} canSend={!!whatsapp.data.length && !!ready.length}
+            <ConnectionActions id={store.id} enabled={store.enabled} canSend={!!whatsapp.data.length && (!!ready.length || hasCustomTemplate)}
+              templateAccess={templateAccessGranted(store.settings)}
               offerTemplates={!!whatsapp.data.length && templates.data.length < Object.keys(presets).length} />
           </article>
-        ))}
+          )
+        })}
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Messaging readiness</h2>
