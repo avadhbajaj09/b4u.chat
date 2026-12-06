@@ -3,6 +3,26 @@ import type { z } from 'zod'
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts'
 import { type AutomationEvent, automationSettings, recoveredEvent } from './events'
 
+// This workspace-owned flag is stored beside the automation settings and
+// is preserved when a WordPress site saves its rules.
+export const wordpressTemplateAccess = '_wordpress_template_creation'
+export const wordpressDeliveryAccess = '_wordpress_delivery_control'
+const wordpressPermissions = [wordpressTemplateAccess, wordpressDeliveryAccess]
+
+export function wordpressAccessGranted(settings: Record<string, unknown> | null, key: string) {
+  const permission = settings?.[key]
+  return typeof permission === 'object' && permission !== null
+    && 'enabled' in permission && permission.enabled === true
+}
+
+export function templateAccessGranted(settings: Record<string, unknown> | null) {
+  return wordpressAccessGranted(settings, wordpressTemplateAccess)
+}
+
+export function existingWordPressPermissions(settings: Record<string, unknown> | null) {
+  return Object.fromEntries(wordpressPermissions.flatMap(key => settings?.[key] === undefined ? [] : [[key, settings[key]]]))
+}
+
 export const baseAutomations = {
   order_placed: { enabled: true },
   payment_due: { enabled: true },
@@ -11,7 +31,10 @@ export const baseAutomations = {
 }
 
 export function currentSettings(settings: unknown) {
-  const parsed = automationSettings.safeParse(settings)
+  const rules = typeof settings === 'object' && settings !== null && !Array.isArray(settings)
+    ? Object.fromEntries(Object.entries(settings).filter(([key]) => !wordpressPermissions.includes(key)))
+    : settings
+  const parsed = automationSettings.safeParse(rules)
   return { ...baseAutomations, ...(parsed.success ? parsed.data : {}) } as z.infer<typeof automationSettings>
 }
 

@@ -7,6 +7,8 @@ case "$slug" in
   b4u-chat-woocommerce|b4u-connect) ;;
   *) printf '%s\n' 'Unknown release slug.' >&2; exit 2 ;;
 esac
+version=$(sed -n 's/^ \* Version: //p' "$source_dir/b4u-chat-woocommerce.php")
+test -n "$version"
 output="$stage/$slug"
 mkdir -p "$stage"
 mkdir "$output"
@@ -30,6 +32,6 @@ for path in root.rglob('*'):
             path.write_text(revised)
 PY
 fi
-COMPOSER_ROOT_VERSION=0.2.0 "${B4U_PHP:-php}" "${B4U_COMPOSER:-$(command -v composer)}" install --no-dev --no-interaction --prefer-dist --optimize-autoloader -d "$output"
-(cd "$stage" && zip -q -r -X "$slug-0.2.0.zip" "$slug")
-unzip -tq "$stage/$slug-0.2.0.zip"
+COMPOSER_ROOT_VERSION="$version" "${B4U_PHP:-php}" "${B4U_COMPOSER:-$(command -v composer)}" install --no-dev --no-interaction --prefer-dist --optimize-autoloader -d "$output"
+(cd "$stage" && zip -q -r -X "$slug-$version.zip" "$slug")
+unzip -tq "$stage/$slug-$version.zip"

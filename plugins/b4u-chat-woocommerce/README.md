@@ -25,3 +25,11 @@ Form integrations require a field mapping and an explicit opt-in checkbox. Check
 WordPress never holds WhatsApp or payment-provider tokens and offers no local billing or wallet. B4U Cloud owns WhatsApp delivery and billing. Its WordPress MCP tools provide reporting and eligible automation switches. A site administrator can separately enable remote catalog and order summaries, draft product creation, and inventory adjustments. Existing B4U Cloud campaigns, Google Sheets integration and Stripe billing remain managed from B4U Cloud. Appointment management and connections for Razorpay or Google Calendar are not included in this build.
 
 See [readme.txt](readme.txt) for installation, privacy and retention details.
+
+## Day-to-day management in WordPress
+
+Open **B4U Connect → Templates** to browse the workspace template catalog. The catalog shows template name, category, language and approval status. A B4U workspace administrator can select **Allow WordPress management** on the connected store in B4U Cloud once. This gives the WordPress site permission to preview template bodies, submit existing starter designs or new text templates to Meta, and control live sending for that store. The administrator can revoke either permission in B4U Cloud.
+
+Choose an approved template under **Automations** and send a preview from the same tab. Turn live sending on or off in **Overview**. **Activity** shows WordPress queue states and the cloud WhatsApp delivery outcomes. B4U Cloud receives Meta approval and delivery callbacks.
+
+The feature uses the existing WooCommerce schema and cloud connection. Update the cloud backend before installing the new plugin version.
