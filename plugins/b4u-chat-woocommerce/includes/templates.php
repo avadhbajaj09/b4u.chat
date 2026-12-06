@@ -27,20 +27,6 @@ function tab_url( string $tab, array $args = array() ): string {
 }
 
 /**
- * Use the existing site credential to perform a scoped template action.
- *
- * @param array $data Template request body.
- * @return array
- */
-function template_request( array $data ): array {
-	$store = connection();
-	if ( empty( $store['approved'] ) || empty( $store['id'] ) || empty( $store['secret'] ) ) {
-		return array( 'http' => 401 );
-	}
-	return request( array( 'id' => $store['id'] ) + $data, $store['secret'] );
-}
-
-/**
  * Render creation and review status for the current workspace.
  *
  * @param array $health Cached connection information.
@@ -57,30 +43,33 @@ function render_templates( array $health ): void {
 		return;
 	}
 
-	$catalog  = array();
 	$statuses = array(
-		'APPROVED' => __( 'Approved', 'b4u-chat-woocommerce' ),
-		'PENDING'  => __( 'Pending', 'b4u-chat-woocommerce' ),
-		'REJECTED' => __( 'Rejected', 'b4u-chat-woocommerce' ),
-		'DRAFT'    => __( 'Draft', 'b4u-chat-woocommerce' ),
+		'APPROVED'         => __( 'Approved', 'b4u-chat-woocommerce' ),
+		'PENDING'          => __( 'Pending', 'b4u-chat-woocommerce' ),
+		'REJECTED'         => __( 'Rejected', 'b4u-chat-woocommerce' ),
+		'DRAFT'            => __( 'Draft', 'b4u-chat-woocommerce' ),
+		'PAUSED'           => __( 'Paused', 'b4u-chat-woocommerce' ),
+		'DISABLED'         => __( 'Disabled', 'b4u-chat-woocommerce' ),
+		'IN_APPEAL'        => __( 'In appeal', 'b4u-chat-woocommerce' ),
+		'PENDING_DELETION' => __( 'Pending deletion', 'b4u-chat-woocommerce' ),
 	);
-	if ( ! empty( $actions['template_creation_allowed'] ) ) {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only catalog filters.
-		$search = substr( sanitize_text_field( wp_unslash( $_GET['template_search'] ?? '' ) ), 0, 80 );
-		$search = preg_replace( '/[^a-zA-Z0-9_]/', '', $search );
-		$status = strtoupper( sanitize_key( wp_unslash( $_GET['template_status'] ?? '' ) ) );
-		$page   = max( 1, min( 100, absint( wp_unslash( $_GET['template_page'] ?? '1' ) ) ) );
-		// phpcs:enable WordPress.Security.NonceVerification.Recommended
-		$filters = array(
-			'mode'   => 'template_catalog',
-			'search' => $search,
-			'page'   => $page,
-		);
-		if ( isset( $statuses[ $status ] ) ) {
-			$filters['status'] = $status;
-		}
-		$catalog = template_request( $filters );
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only catalog filters.
+	$search = substr( sanitize_text_field( wp_unslash( $_GET['template_search'] ?? '' ) ), 0, 80 );
+	$search = preg_replace( '/[^a-zA-Z0-9_]/', '', $search );
+	$status = strtoupper( sanitize_key( wp_unslash( $_GET['template_status'] ?? '' ) ) );
+	$page   = max( 1, min( 1000, absint( wp_unslash( $_GET['template_page'] ?? '1' ) ) ) );
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	$filters = array(
+		'mode'      => 'template_catalog',
+		'search'    => $search,
+		'page'      => $page,
+		'page_size' => 36,
+	);
+	if ( isset( $statuses[ $status ] ) ) {
+		$filters['status'] = $status;
 	}
+	$catalog    = store_request( $filters );
+	$can_create = (bool) ( $catalog['can_create'] ?? $actions['template_creation_allowed'] ?? false );
 
 	?>
 	<section class="b4u-card b4u-toolbar">
@@ -94,38 +83,42 @@ function render_templates( array $health ): void {
 	</section>
 	<?php
 	if ( 200 !== ( $catalog['http'] ?? 0 ) ) {
-		$grant_url = CLOUD . '/connect/woocommerce#store-' . rawurlencode( connection()['id'] );
 		?>
 		<section class="b4u-card">
-			<?php if ( empty( $actions['template_creation_allowed'] ) || 403 === ( $catalog['http'] ?? 0 ) ) : ?>
-				<h2><?php esc_html_e( 'Allow template creation', 'b4u-chat-woocommerce' ); ?></h2>
-				<p><?php esc_html_e( 'A workspace administrator grants this site template access once. Return here and select Refresh status.', 'b4u-chat-woocommerce' ); ?></p>
-				<a class="button button-primary" href="<?php echo esc_url( $grant_url ); ?>"><?php esc_html_e( 'Open B4U Cloud permissions', 'b4u-chat-woocommerce' ); ?></a>
-			<?php else : ?>
-				<p><?php esc_html_e( 'The template library is temporarily unavailable. Refresh status to try again.', 'b4u-chat-woocommerce' ); ?></p>
-			<?php endif; ?>
+			<p><?php esc_html_e( 'The template library is unavailable. Refresh status to reconnect or check the B4U Cloud dashboard.', 'b4u-chat-woocommerce' ); ?></p>
+			<a href="<?php echo esc_url( CLOUD . '/connect/woocommerce#templates' ); ?>"><?php esc_html_e( 'Open cloud templates', 'b4u-chat-woocommerce' ); ?></a>
 		</section>
 		<?php
 		return;
 	}
-
-	render_template_editor( $actions['presets'] ?? array() );
 	?>
 	<section class="b4u-card">
-		<h2><?php esc_html_e( 'Template library', 'b4u-chat-woocommerce' ); ?></h2>
+		<div class="b4u-toolbar">
+			<h2><?php esc_html_e( 'Template library', 'b4u-chat-woocommerce' ); ?></h2>
+			<?php if ( $can_create ) : ?>
+				<a class="button button-primary" href="#b4u-template-editor"><?php esc_html_e( 'Create a template', 'b4u-chat-woocommerce' ); ?></a>
+			<?php endif; ?>
+		</div>
+		<p>
+		<?php
+		/* translators: %s: Number of templates matching the current filters. */
+		printf( esc_html( _n( '%s template', '%s templates', (int) $catalog['count'], 'b4u-chat-woocommerce' ) ), esc_html( number_format_i18n( (int) $catalog['count'] ) ) );
+		?>
+		</p>
 		<form class="b4u-filter" method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>">
 			<input type="hidden" name="page" value="b4u-chat">
 			<input type="hidden" name="tab" value="templates">
 			<label><?php esc_html_e( 'Template name', 'b4u-chat-woocommerce' ); ?>
 				<input type="search" name="template_search" value="<?php echo esc_attr( $search ); ?>"></label>
-			<label><?php esc_html_e( 'Status', 'b4u-chat-woocommerce' ); ?>
-				<select name="template_status">
+			<div class="b4u-filter-field">
+				<label for="b4u-catalog-status"><?php esc_html_e( 'Status', 'b4u-chat-woocommerce' ); ?></label>
+				<select id="b4u-catalog-status" name="template_status">
 					<option value=""><?php esc_html_e( 'All statuses', 'b4u-chat-woocommerce' ); ?></option>
 					<?php foreach ( $statuses as $key => $label ) : ?>
 						<option value="<?php echo esc_attr( $key ); ?>" <?php selected( $status, $key ); ?>><?php echo esc_html( $label ); ?></option>
 					<?php endforeach; ?>
 				</select>
-			</label>
+			</div>
 			<button type="submit" class="button"><?php esc_html_e( 'Filter', 'b4u-chat-woocommerce' ); ?></button>
 		</form>
 		<div class="b4u-library">
@@ -136,7 +129,11 @@ function render_templates( array $health ): void {
 						<span class="b4u-tag" data-status="<?php echo esc_attr( strtolower( $row['status'] ) ); ?>"><?php echo esc_html( $statuses[ $row['status'] ] ?? $row['status'] ); ?></span>
 					</div>
 					<p class="b4u-muted"><?php echo esc_html( $row['category'] . ' · ' . $row['language'] ); ?></p>
-					<p class="b4u-message"><?php echo esc_html( $row['body_text'] ); ?></p>
+					<?php if ( ! empty( $row['body_text'] ) ) : ?>
+						<details><summary><?php esc_html_e( 'Message preview', 'b4u-chat-woocommerce' ); ?></summary>
+							<p class="b4u-message"><?php echo esc_html( $row['body_text'] ); ?></p>
+						</details>
+					<?php endif; ?>
 					<?php if ( 'APPROVED' === $row['status'] ) : ?>
 						<a href="<?php echo esc_url( tab_url( 'automation' ) ); ?>"><?php esc_html_e( 'Use in an automation', 'b4u-chat-woocommerce' ); ?></a>
 					<?php endif; ?>
@@ -147,19 +144,32 @@ function render_templates( array $health ): void {
 			<p><?php esc_html_e( 'No templates match these filters.', 'b4u-chat-woocommerce' ); ?></p>
 		<?php endif; ?>
 		<?php
-		$filters = array(
+		$filters   = array(
 			'template_search' => $search,
 			'template_status' => $status,
 		);
+		$page_size = max( 1, (int) ( $catalog['page_size'] ?? 12 ) );
 		if ( $page > 1 ) :
 			?>
 			<a class="button" href="<?php echo esc_url( tab_url( 'templates', $filters + array( 'template_page' => $page - 1 ) ) ); ?>"><?php esc_html_e( 'Previous page', 'b4u-chat-woocommerce' ); ?></a>
 		<?php endif; ?>
-		<?php if ( $page < 100 && $page * 12 < (int) ( $catalog['count'] ?? 0 ) ) : ?>
+		<?php if ( $page < 1000 && $page * $page_size < (int) ( $catalog['count'] ?? 0 ) ) : ?>
 			<a class="button" href="<?php echo esc_url( tab_url( 'templates', $filters + array( 'template_page' => $page + 1 ) ) ); ?>"><?php esc_html_e( 'Next page', 'b4u-chat-woocommerce' ); ?></a>
 		<?php endif; ?>
 	</section>
 	<?php
+	if ( $can_create ) {
+		render_template_editor( $actions['presets'] ?? array() );
+	} else {
+		$grant_url = CLOUD . '/connect/woocommerce#store-' . rawurlencode( connection()['id'] );
+		?>
+		<section class="b4u-card">
+			<h2><?php esc_html_e( 'Enable template creation and previews', 'b4u-chat-woocommerce' ); ?></h2>
+			<p><?php esc_html_e( 'A workspace administrator can grant this site permission to preview and submit templates. Return here and use Refresh status.', 'b4u-chat-woocommerce' ); ?></p>
+			<a class="button button-primary" href="<?php echo esc_url( $grant_url ); ?>"><?php esc_html_e( 'Open B4U Cloud permissions', 'b4u-chat-woocommerce' ); ?></a>
+		</section>
+		<?php
+	}
 }
 
 /**
@@ -173,7 +183,7 @@ function render_template_editor( array $presets ): void {
 	delete_transient( $flash_key );
 	$draft = $flash['draft'] ?? array();
 	?>
-	<div class="b4u-editor-layout">
+	<div id="b4u-template-editor" class="b4u-editor-layout">
 		<section class="b4u-card">
 			<h2><?php esc_html_e( 'Create a template', 'b4u-chat-woocommerce' ); ?></h2>
 			<?php if ( ! empty( $flash['detail'] ) ) : ?>
@@ -268,7 +278,7 @@ function save_template_action( string $section ): string {
 
 	$draft = array();
 	if ( 'template_starter' === $section ) {
-		$result = template_request(
+		$result = store_request(
 			array(
 				'mode'  => 'template_starter',
 				'event' => sanitize_key( wp_unslash( $_POST['template_event'] ?? '' ) ),
@@ -285,7 +295,7 @@ function save_template_action( string $section ): string {
 		$payload = $draft;
 		unset( $payload['samples_text'] );
 		$payload['samples'] = array_values( array_filter( array_map( 'trim', explode( "\n", $draft['samples_text'] ) ), 'strlen' ) );
-		$result             = template_request( array( 'mode' => 'template_create' ) + $payload );
+		$result             = store_request( array( 'mode' => 'template_create' ) + $payload );
 	}
 
 	$http = $result['http'] ?? 0;

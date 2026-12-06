@@ -26,8 +26,10 @@ WordPress never holds WhatsApp or payment-provider tokens and offers no local bi
 
 See [readme.txt](readme.txt) for installation, privacy and retention details.
 
-## Templates in WordPress
+## Day-to-day management in WordPress
 
-In B4U Cloud, open the connected store and allow WordPress template creation. Back in WordPress, use **B4U Connect → Templates → Refresh status** to load the permission. Submit an individual starter template or write a text template with numbered variables and fictional sample values. Check its approval status in the template library. An approved template can then be selected under **Automations**. Template submission and live message sending have separate controls.
+Open **B4U Connect → Templates** to browse the workspace template catalog. The catalog shows template name, category, language and approval status. A B4U workspace administrator can select **Allow WordPress management** on the connected store in B4U Cloud once. This gives the WordPress site permission to preview template bodies, submit existing starter designs or new text templates to Meta, and control live sending for that store. The administrator can revoke either permission in B4U Cloud.
 
-The template feature uses the existing WooCommerce schema and cloud connection. Update the cloud backend before installing the new plugin version. The cloud workspace administrator can revoke template access at any time.
+Choose an approved template under **Automations** and send a preview from the same tab. Turn live sending on or off in **Overview**. **Activity** shows WordPress queue states and the cloud WhatsApp delivery outcomes. B4U Cloud receives Meta approval and delivery callbacks.
+
+The feature uses the existing WooCommerce schema and cloud connection. Update the cloud backend before installing the new plugin version.

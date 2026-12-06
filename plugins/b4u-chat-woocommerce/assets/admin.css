@@ -48,8 +48,8 @@
 .b4u-tag[data-status="rejected"] { background: #fdeaf0; }
 .b4u-muted { color: #554e60; }
 .b4u-filter { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
-.b4u-filter label { display: grid; gap: 4px; }
-#b4u-test-message { scroll-margin-top: 55px; }
+.b4u-filter label, .b4u-filter-field { display: grid; gap: 4px; }
+#b4u-test-message, #b4u-template-editor { scroll-margin-top: 55px; }
 @media (max-width: 760px) {
 	.b4u-header-status { position: static; display: inline-block; margin-top: 12px; }
 	.b4u-editor-layout { grid-template-columns: minmax(0, 1fr); }

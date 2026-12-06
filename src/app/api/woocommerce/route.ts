@@ -11,16 +11,19 @@ import { submitAccountTemplate } from '@/lib/whatsapp/submit-account-template'
 import { isMessageTemplate } from '@/lib/whatsapp/template-row-guard'
 import { resolveAuditUserId } from '@/lib/api/v1/contacts'
 import { automationSettings, automationTypes, presets, storeEvent, templateValues, website } from '@/lib/woocommerce/events'
-import { currentSettings, recordRecovery, syncStoreContact, templateAccessGranted, wordpressTemplateAccess } from '@/lib/woocommerce/cloud'
+import { currentSettings, existingWordPressPermissions, recordRecovery, syncStoreContact, templateAccessGranted, wordpressAccessGranted, wordpressDeliveryAccess, wordpressTemplateAccess } from '@/lib/woocommerce/cloud'
+
+import { catalogPage, catalogPageSize, catalogSearch, catalogStatus, getTemplateCatalog } from '@/lib/woocommerce/template-catalog'
 
 const start = z.object({ mode: z.literal('connect'), site: website, secret_hash: z.string().regex(/^[a-f0-9]{64}$/) })
 const idSchema = z.uuid()
 const fromWordPress = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('template_catalog'), id: idSchema,
-    status: z.enum(['APPROVED', 'PENDING', 'REJECTED', 'DRAFT']).optional(),
-    search: z.string().regex(/^[a-zA-Z0-9_]{0,80}$/).optional(),
-    page: z.number().int().min(1).max(100).default(1),
+    status: catalogStatus.optional(),
+    search: catalogSearch.optional(),
+    page: catalogPage.default(1),
+    page_size: z.number().int().min(1).max(catalogPageSize).default(12),
   }),
   z.object({
     mode: z.literal('template_create'), id: idSchema,
@@ -37,6 +40,8 @@ const storeAction = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('disconnect'), id: idSchema }),
   z.object({ mode: z.literal('configure'), id: idSchema, settings: automationSettings }),
   z.object({ mode: z.literal('remote'), id: idSchema, allowed: z.boolean() }),
+  z.object({ mode: z.literal('store_activity'), id: idSchema }),
+  z.object({ mode: z.literal('store_delivery'), id: idSchema, enabled: z.boolean() }),
   z.object({ mode: z.literal('poll'), id: idSchema }),
   z.object({ mode: z.literal('command_result'), id: idSchema, command_id: idSchema, lease: idSchema,
     ok: z.boolean(), result: z.record(z.string(), z.unknown()) }),
@@ -97,6 +102,7 @@ export async function GET(request: Request) {
         actions: {
           settings: currentSettings(store.settings),
           template_creation_allowed: templateAccessGranted(store.settings),
+          delivery_control_allowed: wordpressAccessGranted(store.settings, wordpressDeliveryAccess),
           whatsapp_ready: !!number.data.length,
           presets: Object.fromEntries(Object.entries(presets).map(([key, value]) => [key, {
             name: value.name, category: value.category, values: value.values, body: value.body,
@@ -136,21 +142,21 @@ export async function POST(request: Request) {
       const action = wpTemplate.data
       const store = await identify(request, action.id)
       if (!store?.account_id) return json({ error: 'connection_required' }, 401)
-      if (!templateAccessGranted(store.settings)) return json({ error: 'template_permission_required' }, 403)
+      const canCreate = templateAccessGranted(store.settings)
       if (action.mode === 'template_catalog') {
         if (!checkRateLimit('woo-template-catalog:' + store.id, { limit: 45, windowMs: 60_000 }).success) {
           return json({ error: 'slow_down' }, 429)
         }
-        const first = (action.page - 1) * 12
-        let query = db.from('message_templates')
-          .select('id,name,category,language,body_text,status', { count: 'exact' })
-          .eq('account_id', store.account_id)
-        if (action.status) query = query.eq('status', action.status)
-        if (action.search) query = query.ilike('name', '%' + action.search + '%')
-        const result = await query.order('created_at', { ascending: false }).order('id').range(first, first + 11)
-        if (result.error) return json({ error: 'catalog_unavailable' }, 503)
-        return json({ templates: result.data, count: result.count })
+        try {
+          return json({
+            ...await getTemplateCatalog(db, store.account_id, action, canCreate),
+            can_create: canCreate,
+          })
+        } catch {
+          return json({ error: 'catalog_unavailable' }, 503)
+        }
       }
+      if (!canCreate) return json({ error: 'template_permission_required' }, 403)
       if (!checkRateLimit('woo-template-create:' + store.account_id, { limit: 5, windowMs: 60_000 }).success) {
         return json({ error: 'slow_down' }, 429)
       }
@@ -182,6 +188,47 @@ export async function POST(request: Request) {
       if (!checkRateLimit('woo-settings:' + action.id, { limit: 10, windowMs: 60_000 }).success) {
         return json({ error: 'slow_down' }, 429)
       }
+      if (action.mode === 'store_activity' || action.mode === 'store_delivery') {
+        const site = await identify(request, action.id)
+        if (!site?.account_id) return json({ error: 'connection_required' }, 401)
+        if (action.mode === 'store_activity') {
+          const { data, error } = await db.from('woocommerce_events')
+            .select('event_type,status,delivery_status,created_at')
+            .eq('connection_id', action.id).order('created_at', { ascending: false }).limit(20)
+          if (error) return json({ error: 'activity_unavailable' }, 503)
+          return json({ events: data })
+        }
+        if (!wordpressAccessGranted(site.settings, wordpressDeliveryAccess)) {
+          return json({ error: 'delivery_permission_required' }, 403)
+        }
+        if (action.enabled) {
+          const [number, templates] = await Promise.all([
+            db.from('whatsapp_config').select('phone_number_id').eq('account_id', site.account_id).limit(1),
+            db.from('message_templates').select('id,name,category,language,body_text')
+              .eq('account_id', site.account_id).eq('status', 'APPROVED').limit(1000),
+          ])
+          if (number.error || templates.error) return json({ error: 'update_unavailable' }, 503)
+          const rules = currentSettings(site.settings)
+          const ready = automationTypes.some(event => {
+            const rule = rules[event]
+            if (!rule?.enabled && event !== 'test_message') return false
+            const preset = presets[event]
+            const variables = rule?.variables ?? preset.values
+            return templates.data.some(template => {
+              if (template.category !== preset.category) return false
+              if (rule?.template_id ? template.id !== rule.template_id : template.name !== preset.name || template.language !== 'en_US') return false
+              const slots = extractTemplatePlaceholders(template.body_text)
+              return slots.length === variables.length && variables.every((_, index) => slots.includes(String(index + 1)))
+            })
+          })
+          if (!number.data.length || !ready) return json({ error: 'delivery_not_ready' }, 409)
+        }
+        const changed = await db.from('woocommerce_connections').update({ enabled: action.enabled })
+          .eq('id', site.id).eq('account_id', site.account_id).eq('secret_hash', hash).is('revoked_at', null)
+          .eq('settings', JSON.stringify(site.settings)).select('id').maybeSingle()
+        if (changed.error) return json({ error: 'update_unavailable' }, 503)
+        return changed.data ? json({ ok: true }) : json({ error: 'configuration_changed' }, 409)
+      }
       if (action.mode === 'poll' || action.mode === 'command_result') {
         const site = await identify(request, action.id)
         if (!site?.account_id) return json({ error: 'connection_required' }, 401)
@@ -201,10 +248,8 @@ export async function POST(request: Request) {
       if (action.mode === 'configure') {
         const site = await identify(request, action.id)
         if (!site?.account_id) return json({ error: 'connection_required' }, 401)
-        const settings = { ...action.settings }
-        const access = site.settings?.[wordpressTemplateAccess]
         const result = await db.from('woocommerce_connections').update({
-          settings: access === undefined ? settings : { ...settings, [wordpressTemplateAccess]: access },
+          settings: { ...action.settings, ...existingWordPressPermissions(site.settings) },
         }).eq('id', action.id).eq('secret_hash', hash).is('revoked_at', null)
           .eq('settings', JSON.stringify(site.settings)).select('id').maybeSingle()
         if (result.error) return json({ error: 'update_unavailable' }, 503)
@@ -311,15 +356,30 @@ export async function PUT(request: Request) {
   try {
     if (!hasTrustedBrowserOrigin(request)) return json({ error: 'invalid_origin' }, 403)
     const ctx = await requireRole('admin')
-    const parsed = z.object({ id: idSchema, action: z.enum(['approve', 'enable', 'pause', 'disconnect', 'templates', 'allow_templates', 'revoke_templates']) })
+    const parsed = z.object({ id: idSchema, action: z.enum([
+      'approve', 'enable', 'pause', 'disconnect', 'templates', 'allow_templates', 'revoke_templates', 'allow_delivery', 'revoke_delivery', 'allow_wordpress_management',
+    ]) })
       .safeParse(await request.json().catch(() => null))
     if (!parsed.success) return json({ error: 'invalid_action' }, 400)
     const { id, action } = parsed.data
     const db = supabaseAdmin()
-    if (action === 'allow_templates' || action === 'revoke_templates') {
+    if (action === 'allow_wordpress_management') {
+      const store = await db.from('woocommerce_connections').select('settings').eq('id', id)
+        .eq('account_id', ctx.accountId).is('revoked_at', null).maybeSingle()
+      if (store.error) return json({ error: 'update_unavailable' }, 503)
+      if (!store.data) return json({ error: 'connection_unavailable' }, 404)
+      const settings = { ...store.data.settings, [wordpressTemplateAccess]: { enabled: true }, [wordpressDeliveryAccess]: { enabled: true } }
+      const saved = await db.from('woocommerce_connections').update({ settings }).eq('id', id)
+        .eq('account_id', ctx.accountId).is('revoked_at', null)
+        .eq('settings', JSON.stringify(store.data.settings)).select('id').maybeSingle()
+      if (saved.error) return json({ error: 'update_unavailable' }, 503)
+      return saved.data ? json({ ok: true }) : json({ error: 'configuration_changed' }, 409)
+    }
+    if (action === 'allow_templates' || action === 'revoke_templates' || action === 'allow_delivery' || action === 'revoke_delivery') {
       const { data, error } = await db.rpc('b4u_set_wordpress_automation', {
-        workspace: ctx.accountId, site_id: id, event_name: wordpressTemplateAccess,
-        enabled_value: action === 'allow_templates',
+        workspace: ctx.accountId, site_id: id,
+        event_name: action.endsWith('_templates') ? wordpressTemplateAccess : wordpressDeliveryAccess,
+        enabled_value: action.startsWith('allow_'),
       })
       if (error) return json({ error: 'update_unavailable' }, 503)
       return data === true ? json({ ok: true }) : json({ error: 'connection_unavailable' }, 404)

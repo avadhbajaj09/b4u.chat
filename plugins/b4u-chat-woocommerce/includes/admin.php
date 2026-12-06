@@ -154,6 +154,11 @@ function admin_notice(): void {
 		'template_rate_limit'            => __( 'Too many submissions. Wait a minute and try again.', 'b4u-chat-woocommerce' ),
 		'template_submission_failed'     => __( 'B4U Cloud could not confirm submission. Check the template library before retrying.', 'b4u-chat-woocommerce' ),
 		'configuration_changed'          => __( 'Settings changed in B4U Cloud. Review the refreshed settings before saving again.', 'b4u-chat-woocommerce' ),
+		'delivery_enabled'               => __( 'Live WhatsApp sending is enabled for this store.', 'b4u-chat-woocommerce' ),
+		'delivery_paused'                => __( 'Live sending is paused. This store is in test mode.', 'b4u-chat-woocommerce' ),
+		'delivery_not_ready'             => __( 'Connect a WhatsApp number and prepare an approved template for an enabled automation or test message.', 'b4u-chat-woocommerce' ),
+		'delivery_permission_required'   => __( 'A workspace administrator must allow WordPress sending controls in B4U Cloud.', 'b4u-chat-woocommerce' ),
+		'delivery_confirmation_required' => __( 'Confirm before enabling live WhatsApp sending.', 'b4u-chat-woocommerce' ),
 	);
 	if ( isset( $messages[ $key ] ) ) {
 		echo '<div class="notice notice-info inline"><p>' . esc_html( $messages[ $key ] ) . '</p></div>';
@@ -179,6 +184,23 @@ function render_overview( array $store, array $health ): void {
 		</section>
 	<?php endif; ?>
 	<div class="b4u-cards">
+		<?php if ( is_connected() ) : ?>
+			<section class="b4u-card">
+				<h2><?php esc_html_e( 'Sending controls', 'b4u-chat-woocommerce' ); ?></h2>
+				<?php if ( ! empty( $health['actions']['delivery_control_allowed'] ) ) : ?>
+					<?php $live = ! empty( $store['enabled'] ); ?>
+					<?php options_form( $live ? 'delivery_pause' : 'delivery_enable' ); ?>
+					<?php if ( ! $live ) : ?>
+						<label><input type="checkbox" name="confirm_delivery" value="1" required> <?php esc_html_e( 'Allow eligible queued and future events to send real WhatsApp messages.', 'b4u-chat-woocommerce' ); ?></label>
+					<?php endif; ?>
+					<?php submit_button( $live ? __( 'Pause live sending', 'b4u-chat-woocommerce' ) : __( 'Enable live sending', 'b4u-chat-woocommerce' ) ); ?>
+					</form>
+				<?php else : ?>
+					<p><?php esc_html_e( 'A workspace administrator can allow this site to switch between test mode and live sending.', 'b4u-chat-woocommerce' ); ?></p>
+					<a href="<?php echo esc_url( CLOUD . '/connect/woocommerce#store-' . rawurlencode( $store['id'] ) ); ?>"><?php esc_html_e( 'Open sending permissions', 'b4u-chat-woocommerce' ); ?></a>
+				<?php endif; ?>
+			</section>
+		<?php endif; ?>
 		<section class="b4u-card">
 			<h2><?php esc_html_e( 'Workspace connection', 'b4u-chat-woocommerce' ); ?></h2>
 			<?php if ( is_connected() ) : ?>
@@ -321,6 +343,7 @@ function render_automations( array $health ): void {
  * Render the recent private queue activity summary.
  */
 function render_activity(): void {
+	render_cloud_activity();
 	?>
 	<section class="b4u-card">
 		<h2><?php esc_html_e( 'Recent site events', 'b4u-chat-woocommerce' ); ?></h2>
@@ -347,6 +370,51 @@ function render_activity(): void {
 }
 
 /**
+ * Show B4U Cloud outcomes for this connected site above its local queue.
+ */
+function render_cloud_activity(): void {
+	if ( ! is_connected() ) {
+		return;
+	}
+	$cloud  = store_request( array( 'mode' => 'store_activity' ) );
+	$labels = array(
+		'preview'    => __( 'Preview', 'b4u-chat-woocommerce' ),
+		'processing' => __( 'Processing', 'b4u-chat-woocommerce' ),
+		'accepted'   => __( 'Accepted by WhatsApp', 'b4u-chat-woocommerce' ),
+		'sent'       => __( 'Sent by WhatsApp', 'b4u-chat-woocommerce' ),
+		'delivered'  => __( 'Delivered', 'b4u-chat-woocommerce' ),
+		'read'       => __( 'Read', 'b4u-chat-woocommerce' ),
+		'failed'     => __( 'Failed', 'b4u-chat-woocommerce' ),
+		'retryable'  => __( 'Will retry', 'b4u-chat-woocommerce' ),
+		'unknown'    => __( 'Awaiting confirmation', 'b4u-chat-woocommerce' ),
+		'recorded'   => __( 'Recorded', 'b4u-chat-woocommerce' ),
+	);
+	?>
+	<section class="b4u-card">
+		<h2><?php esc_html_e( 'WhatsApp delivery', 'b4u-chat-woocommerce' ); ?></h2>
+		<?php if ( 200 !== ( $cloud['http'] ?? 0 ) ) : ?>
+			<p><?php esc_html_e( 'Cloud delivery status is temporarily unavailable. The site queue is shown below.', 'b4u-chat-woocommerce' ); ?></p>
+		<?php elseif ( empty( $cloud['events'] ) ) : ?>
+			<p><?php esc_html_e( 'Cloud events will appear here after the queue runs.', 'b4u-chat-woocommerce' ); ?></p>
+		<?php else : ?>
+			<table class="widefat striped">
+				<thead><tr><th scope="col"><?php esc_html_e( 'Event', 'b4u-chat-woocommerce' ); ?></th><th scope="col"><?php esc_html_e( 'Status', 'b4u-chat-woocommerce' ); ?></th><th scope="col"><?php esc_html_e( 'Time', 'b4u-chat-woocommerce' ); ?></th></tr></thead>
+				<tbody>
+				<?php foreach ( $cloud['events'] as $row ) : ?>
+					<?php
+					$status = $row['delivery_status'] ?? ( 'sent' === $row['status'] ? 'accepted' : $row['status'] );
+					$time   = strtotime( $row['created_at'] );
+					?>
+					<tr><td><?php echo esc_html( ucwords( str_replace( '_', ' ', $row['event_type'] ) ) ); ?></td><td><?php echo esc_html( $labels[ $status ] ?? $status ); ?></td><td><?php echo $time ? esc_html( wp_date( 'M j, H:i', $time ) ) : ''; ?></td></tr>
+				<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
+	</section>
+	<?php
+}
+
+/**
  * Validate and save settings as a site administrator.
  */
 function save_admin_options(): void {
@@ -358,6 +426,28 @@ function save_admin_options(): void {
 	$tab     = $section;
 	$notice  = 'saved';
 	switch ( $section ) {
+		case 'delivery_enable':
+		case 'delivery_pause':
+			$tab    = 'overview';
+			$enable = 'delivery_enable' === $section;
+			if ( $enable && '1' !== sanitize_key( wp_unslash( $_POST['confirm_delivery'] ?? '' ) ) ) {
+				$notice = 'delivery_confirmation_required';
+				break;
+			}
+			$result = store_request(
+				array(
+					'mode'    => 'store_delivery',
+					'enabled' => $enable,
+				)
+			);
+			if ( 200 === ( $result['http'] ?? 0 ) ) {
+				refresh_connection();
+				$notice = $enable ? 'delivery_enabled' : 'delivery_paused';
+			} else {
+				$code   = $result['error'] ?? '';
+				$notice = in_array( $code, array( 'delivery_not_ready', 'delivery_permission_required', 'configuration_changed' ), true ) ? $code : 'cloud_unavailable';
+			}
+			break;
 		case 'template_create':
 		case 'template_starter':
 		case 'template_refresh':

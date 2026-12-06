@@ -97,6 +97,20 @@ function request( ?array $data, string $secret = '', string $id = '' ): array {
 }
 
 /**
+ * Use the existing site credential to perform a scoped cloud action.
+ *
+ * @param array $data Cloud request body.
+ * @return array
+ */
+function store_request( array $data ): array {
+	$store = connection();
+	if ( empty( $store['approved'] ) || empty( $store['id'] ) || empty( $store['secret'] ) ) {
+		return array( 'http' => 401 );
+	}
+	return request( array( 'id' => $store['id'] ) + $data, $store['secret'] );
+}
+
+/**
  * Read connection health and reconcile an interrupted key rotation.
  *
  * @return array

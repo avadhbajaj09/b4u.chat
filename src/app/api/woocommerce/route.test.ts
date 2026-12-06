@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ForbiddenError } from '@/lib/auth/account'
-import { wordpressTemplateAccess } from '@/lib/woocommerce/cloud'
+import { wordpressDeliveryAccess, wordpressTemplateAccess } from '@/lib/woocommerce/cloud'
 import { POST, PUT } from './route'
 
 const mocks = vi.hoisted(() => ({
@@ -163,6 +163,44 @@ describe('WordPress template access', () => {
     storeSettings({})
     expect((await submit(template, secret)).status).toBe(403)
     expect(mocks.submitTemplate).not.toHaveBeenCalled()
+  })
+
+  it('lists all template statuses for this store with content hidden until approval', async () => {
+    const lookup = storeSettings({})
+    const templates = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      ilike: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      range: vi.fn().mockResolvedValue({ data: [{ id, name: 'order_update', status: 'PAUSED' }], count: 40 }),
+    }
+    mocks.query.mockImplementation(table => table === 'message_templates' ? templates : lookup)
+
+    const response = await submit({ mode: 'template_catalog', id, search: 'order_', status: 'PAUSED', page: 2, page_size: 36 }, secret)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ count: 40, can_create: false })
+    expect(templates.select).toHaveBeenCalledWith('id,name,category,language,status', { count: 'exact' })
+    expect(templates.eq).toHaveBeenCalledWith('account_id', 'workspace')
+    expect(templates.eq).toHaveBeenCalledWith('status', 'PAUSED')
+    expect(templates.ilike).toHaveBeenCalledWith('name', '%order\\_%')
+    expect(templates.range).toHaveBeenCalledWith(36, 71)
+  })
+
+  it('keeps sending permission separate from template creation', async () => {
+    const lookup = storeSettings({ [wordpressTemplateAccess]: { enabled: true } })
+    const response = await submit({ mode: 'store_delivery', id, enabled: true }, secret)
+    expect(response.status).toBe(403)
+    expect(lookup.update).not.toHaveBeenCalled()
+  })
+
+  it('pauses only the authenticated store when separately authorized', async () => {
+    const existing = { [wordpressDeliveryAccess]: { enabled: true } }
+    const lookup = storeSettings(existing)
+    const response = await submit({ mode: 'store_delivery', id, enabled: false }, secret)
+    expect(response.status).toBe(200)
+    expect(lookup.update).toHaveBeenCalledWith({ enabled: false })
+    expect(lookup.eq).toHaveBeenCalledWith('id', id)
+    expect(lookup.eq).toHaveBeenCalledWith('settings', JSON.stringify(existing))
   })
 
   it('submits a text template for the authenticated store workspace only', async () => {
