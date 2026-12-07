@@ -35,10 +35,11 @@ function SignupPageInner() {
   // points back at /join/<token> so the user lands on the redeem
   // step after verifying instead of being dropped on /dashboard.
   const inviteToken = searchParams.get("invite");
+  const prefillPhone = searchParams.get("phone")?.trim() || "";
   const t = useTranslations("SignupPage");
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState(() => searchParams.get("name")?.trim() || "");
+  const [email, setEmail] = useState(() => searchParams.get("email")?.trim() || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +74,7 @@ function SignupPageInner() {
       options: {
         data: {
           full_name: fullName,
+          ...(prefillPhone ? { phone: prefillPhone } : {}),
         },
         emailRedirectTo: callbackUrl.href,
       },

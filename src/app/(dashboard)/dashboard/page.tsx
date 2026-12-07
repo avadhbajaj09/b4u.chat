@@ -32,6 +32,8 @@ import { useTranslations } from 'next-intl'
 import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import { OperationsOverview, OperationsShortcuts } from '@/components/dashboard/operations-overview'
+import { WhatsAppAccountOverviewCard } from '@/components/dashboard/whatsapp-account-overview'
+import type { WhatsAppAccountOverview } from '@/lib/whatsapp/account-overview'
 
 type RangeDays = 7 | 30 | 90
 
@@ -41,6 +43,7 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<MetricsBundle | null>(null)
   const [metricsLoading, setMetricsLoading] = useState(true)
   const [waConnected, setWaConnected] = useState<boolean | null>(null)
+  const [waOverview, setWaOverview] = useState<WhatsAppAccountOverview | null>(null)
 
   const [range, setRange] = useState<RangeDays>(30)
   // Keep a cache per range so switching tabs doesn't re-fetch what we
@@ -92,8 +95,14 @@ export default function DashboardPage() {
   const checkWaConnection = useCallback(() => {
     void fetch('/api/whatsapp/config')
       .then((res) => res.json())
-      .then((data) => setWaConnected(!!data.connected))
-      .catch(() => setWaConnected(false))
+      .then((data) => {
+        setWaConnected(!!data.connected)
+        setWaOverview(data.account_overview ?? null)
+      })
+      .catch(() => {
+        setWaConnected(false)
+        setWaOverview(null)
+      })
   }, [])
 
   useEffect(() => {
@@ -129,6 +138,12 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-[100rem] space-y-5 sm:space-y-6">
       <OperationsOverview connected={waConnected} />
+
+      <WhatsAppAccountOverviewCard
+        connected={waConnected}
+        overview={waOverview}
+        onRefresh={checkWaConnection}
+      />
 
       {/* Metric cards */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">

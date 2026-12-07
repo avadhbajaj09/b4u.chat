@@ -126,3 +126,25 @@ describe("middleware — refreshed auth cookies survive redirects", () => {
     expect(res.cookies.get(ROTATED.name)?.value).toBe(ROTATED.value);
   });
 });
+
+describe("before Supabase is configured", () => {
+  it("serves the landing and account setup notice, and blocks app access", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    try {
+      for (const path of ["/", "/forgot-password"]) {
+        const response = await middleware(new NextRequest(`https://b4u.chat${path}`));
+        expect(response.status).toBe(200);
+      }
+      for (const path of ["/dashboard", "/flows/example", "/join/example", "/auth/callback"]) {
+        const response = await middleware(new NextRequest(`https://b4u.chat${path}`));
+        expect(response.headers.get("location")).toBe("https://b4u.chat/login");
+      }
+      const api = await middleware(new NextRequest("https://b4u.chat/api/whatsapp/webhook"));
+      expect(api.status).toBe(503);
+      expect(api.headers.get("cache-control")).toBe("no-store");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

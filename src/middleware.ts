@@ -2,25 +2,54 @@ import { createServerClient } from '@supabase/ssr'
 import { connectionLoginDestination } from '@/lib/codex/login-next'
 import { NextResponse, type NextRequest } from 'next/server'
 
+const protectedPaths = [
+  '/agents', '/analytics', '/automations', '/bookings', '/broadcasts',
+  '/commerce', '/contacts', '/dashboard', '/developer-console', '/flows',
+  '/growth-tools', '/inbox', '/integrations', '/leads', '/notifications',
+  '/onboarding', '/payments', '/pipelines', '/settings', '/templates',
+]
+
+function isProtectedPath(pathname: string) {
+  return protectedPaths.some(path => pathname === path || pathname.startsWith(`${path}/`))
+}
+
 export async function middleware(request: NextRequest) {
   // The MCP and domain verification endpoints are independent of browser sessions.
   if (request.nextUrl.pathname.startsWith('/api/codex/') ||
       (request.nextUrl.pathname === '/api/woocommerce' && request.method !== 'PUT') ||
       request.nextUrl.pathname.startsWith('/.well-known/oauth-') ||
-      request.nextUrl.pathname === '/.well-known/openai-apps-challenge') return NextResponse.next()
+      request.nextUrl.pathname === '/.well-known/openai-apps-challenge') {
+    return NextResponse.next()
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !supabaseAnonKey) {
+    const { pathname } = request.nextUrl
+    if (pathname === '/api' || pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Workspace is not configured' }, {
+        status: 503,
+        headers: { 'Cache-Control': 'no-store' },
+      })
+    }
+    if (isProtectedPath(pathname) || /^\/(?:join|auth)(?:\/|$)/.test(pathname)) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
+    return NextResponse.next({ request })
+  }
 
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseAnonKey,
     {
       cookies: {
         getAll() {
           return request.cookies.getAll()
         },
         setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => request.cookies.set(name, value))
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
           supabaseResponse = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
@@ -81,14 +110,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Protected pages - redirect to login if not authenticated
-  const protectedPaths = [
-    '/agents', '/automations', '/broadcasts', '/contacts', '/dashboard',
-    '/flows', '/inbox', '/leads', '/notifications', '/onboarding',
-    '/pipelines', '/integrations', '/settings', '/templates',
-  ]
-  if (!user && protectedPaths.some(path =>
-    request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`)
-  )) {
+  if (!user && isProtectedPath(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return withRefreshedCookies(NextResponse.redirect(url))

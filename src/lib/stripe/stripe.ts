@@ -51,7 +51,7 @@ export async function createStripeCheckoutSession(
         price_data: {
           currency: 'inr',
           product_data: {
-            name: `SandeshAI Wallet Credits (₹${amount.toLocaleString('en-IN')})`,
+            name: `B4U.chat Workspace Credits (₹${amount.toLocaleString('en-IN')})`,
             description: `Prepaid messaging and automation credits for workspace ${accountId.slice(0, 8)}`,
           },
           unit_amount: unitAmountInPaise,

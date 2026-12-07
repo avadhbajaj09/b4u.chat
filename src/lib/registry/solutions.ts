@@ -1,0 +1,298 @@
+import type { IndustrySolution } from './types';
+
+export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
+  {
+    slug: 'ecommerce',
+    name: 'E-commerce Businesses',
+    headline: 'Recover abandoned carts, verify COD orders & automate support on WhatsApp',
+    summary: 'Turn WhatsApp into your highest-converting revenue channel with 0% Meta API markup, order notifications, and AI shopping assistants.',
+    problems: [
+      'High cart abandonment rates and low email open rates',
+      'Expensive Cash-on-Delivery (COD) Return-to-Origin losses',
+      'Overwhelmed support teams answering "Where is my order?"',
+    ],
+    features: ['B4U Campaigns', 'B4U AI', 'B4U Flow', 'B4U Commerce (Coming Soon)'],
+    workflows: [
+      { title: 'Abandoned Cart Recovery', trigger: 'Checkout abandoned for 30 mins', outcome: 'Send personalized WhatsApp reminder with direct checkout link' },
+      { title: 'COD Verification', trigger: 'New COD order placed', outcome: 'Confirm intent via interactive Yes/Cancel buttons before dispatch' },
+    ],
+    integrations: ['Shopify', 'WooCommerce', 'Stripe', 'Razorpay'],
+    benefits: ['Higher recovery vs email', 'Lower RTO shipping losses', '24/7 AI order & FAQ support'],
+  },
+  {
+    slug: 'retail',
+    name: 'Retail Stores',
+    headline: 'Bridge in-store footfall and repeat WhatsApp sales',
+    summary: 'Use QR codes at checkout counters to capture opted-in shoppers, send festival offers, and drive repeat store visits.',
+    problems: [
+      'No way to re-engage walk-in customers after they leave',
+      'Manual broadcast lists that get blocked or lack opt-out tracking',
+    ],
+    features: ['B4U Growth Tools', 'B4U Campaigns', 'B4U CRM'],
+    workflows: [
+      { title: 'In-Store QR Opt-In', trigger: 'Customer scans counter QR code', outcome: 'Save contact with store tag and send digital receipt or welcome coupon' },
+      { title: 'VIP Festival Campaign', trigger: 'Scheduled seasonal campaign', outcome: 'Send approved media template to segmented local shoppers' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets', 'Stripe'],
+    benefits: ['Instant QR lead capture', 'Compliant opt-out management', 'Zero BSP message markup'],
+  },
+  {
+    slug: 'restaurants',
+    name: 'Restaurants & Cafes',
+    headline: 'Automate table inquiries, menu sharing & repeat dining offers',
+    summary: 'Respond instantly to table booking questions, share interactive menus, and bring diners back with targeted campaigns.',
+    problems: [
+      'Missed phone calls during peak lunch and dinner rushes',
+      'High third-party delivery app commissions',
+    ],
+    features: ['B4U Connect', 'B4U Inbox', 'B4U AI', 'B4U Campaigns'],
+    workflows: [
+      { title: 'Instant Menu & Hours Reply', trigger: 'Customer messages "Menu" or "Open?"', outcome: 'Send PDF/interactive menu and location link automatically' },
+      { title: 'Weekend Special Broadcast', trigger: 'Friday afternoon schedule', outcome: 'Send approved offer template to past diners' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets'],
+    benefits: ['Zero missed guest inquiries', 'Direct repeat orders without aggregator fees'],
+  },
+  {
+    slug: 'hotels',
+    name: 'Hotels & Hospitality',
+    headline: 'Deliver instant concierge support from booking to check-out',
+    summary: 'Answer guest inquiries 24/7 with multilingual AI, share check-in directions, and manage room requests in a shared team inbox.',
+    problems: [
+      'Front-desk staff overloaded with repetitive check-in & Wi-Fi questions',
+      'Fragmented guest communication across shifts',
+    ],
+    features: ['B4U Inbox', 'B4U AI', 'B4U Booking (Planned)'],
+    workflows: [
+      { title: 'Pre-Arrival Concierge', trigger: '1 day before check-in', outcome: 'Send Google Maps pin, check-in timing, and early check-in options' },
+      { title: '24/7 AI Concierge', trigger: 'Guest asks about breakfast or airport pickup', outcome: 'AI answers from hotel knowledge base or routes to front desk' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Calendar'],
+    benefits: ['Faster guest response times', 'Seamless shift handovers in shared inbox'],
+  },
+  {
+    slug: 'travel',
+    name: 'Travel Agencies',
+    headline: 'Share itineraries, capture trip leads & coordinate bookings on WhatsApp',
+    summary: 'Qualify holiday inquiries automatically, send PDF itineraries, and keep travelers updated from inquiry to return.',
+    problems: [
+      'Slow manual follow-up causing travelers to book elsewhere',
+      'Lost leads across personal agent WhatsApp phones',
+    ],
+    features: ['B4U CRM', 'B4U Flow', 'B4U AI', 'B4U Connect'],
+    workflows: [
+      { title: 'Trip Lead Qualification', trigger: 'Inbound inquiry from ad or website', outcome: 'Collect destination, dates, and budget, then create a Kanban deal' },
+      { title: 'Document Delivery', trigger: 'Booking confirmed', outcome: 'Send boarding passes, hotel vouchers, and itinerary PDFs in chat' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets'],
+    benefits: ['Centralized lead ownership', 'Instant 24/7 trip qualification'],
+  },
+  {
+    slug: 'cab-transportation',
+    name: 'Cab & Transportation Businesses',
+    headline: 'Automate ride inquiries, dispatch updates & corporate bookings',
+    summary: 'Capture pickup/drop requests via WhatsApp, track fleet leads in pipelines, and send instant driver or trip updates.',
+    problems: [
+      'Drivers and dispatchers juggling calls and personal chats',
+      'No audit trail for corporate or airport transfer requests',
+    ],
+    features: ['B4U Flow', 'B4U Inbox', 'B4U CRM'],
+    workflows: [
+      { title: 'Ride Quote Flow', trigger: 'Customer sends "Book cab"', outcome: 'Collect pickup, destination, and time, then assign to dispatcher' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets'],
+    benefits: ['Faster dispatch coordination', 'Clean booking history per customer'],
+  },
+  {
+    slug: 'fitness',
+    name: 'Fitness Centers & Gyms',
+    headline: 'Convert trial leads & reduce membership churn with automated follow-ups',
+    summary: 'Follow up with every walk-in or ad lead on WhatsApp, send membership renewal reminders, and manage class inquiries.',
+    problems: [
+      'Trial leads going cold after one visit',
+      'Missed membership renewals due to manual tracking',
+    ],
+    features: ['B4U CRM', 'B4U Campaigns', 'B4U Flow'],
+    workflows: [
+      { title: '7-Day Trial Follow-Up', trigger: 'New trial lead added', outcome: 'Send welcome message, class schedule, and day-5 membership offer' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets', 'Stripe'],
+    benefits: ['Higher trial-to-member conversion', 'Automated renewal outreach'],
+  },
+  {
+    slug: 'nutrition-supplements',
+    name: 'Nutrition & Supplement Brands',
+    headline: 'Drive repeat refills & personalized product guidance on WhatsApp',
+    summary: 'Educate buyers with AI product assistants, confirm COD orders, and remind customers right when their 30-day supply runs low.',
+    problems: [
+      'One-time buyers forgetting to reorder monthly supplements',
+      'Customers needing dosage or ingredient guidance before buying',
+    ],
+    features: ['B4U AI', 'B4U Campaigns', 'B4U Commerce (Coming Soon)'],
+    workflows: [
+      { title: '30-Day Refill Reminder', trigger: '25 days after delivery', outcome: 'Send approved reorder template with direct link' },
+    ],
+    integrations: ['Shopify', 'WooCommerce', 'WhatsApp Business Cloud API'],
+    benefits: ['Higher repeat purchase rate', 'Trusted pre-purchase AI guidance'],
+  },
+  {
+    slug: 'yoga-wellness',
+    name: 'Yoga & Wellness Businesses',
+    headline: 'Simplify retreat registrations, class reminders & mindful client care',
+    summary: 'Engage wellness clients with warm, automated WhatsApp reminders, program guides, and personalized follow-ups.',
+    problems: [
+      'Last-minute class no-shows',
+      'Manual coordination of retreat schedules and PDFs',
+    ],
+    features: ['B4U Campaigns', 'B4U CRM', 'B4U Booking (Planned)'],
+    workflows: [
+      { title: 'Workshop Registration', trigger: 'Client replies "JOIN"', outcome: 'Share schedule PDF and tag contact for reminder broadcasts' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Calendar'],
+    benefits: ['Fewer missed sessions', 'Effortless community broadcasts'],
+  },
+  {
+    slug: 'healthcare',
+    name: 'Healthcare Businesses & Clinics',
+    headline: 'Coordinate patient inquiries, reports & appointment reminders securely',
+    summary: 'Route patient questions across receptionists in a role-based shared inbox, share lab PDFs, and automate follow-up reminders.',
+    problems: [
+      'Front desks overwhelmed by phone calls for timings and reports',
+      'Lack of role-based access control on clinic WhatsApp phones',
+    ],
+    features: ['B4U Inbox', 'B4U AI', 'B4U Connect', 'Agency & Enterprise'],
+    workflows: [
+      { title: 'Clinic FAQ & Triage', trigger: 'Patient asks about timings or doctors', outcome: 'AI answers clinic hours and routes appointment requests to reception' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Calendar'],
+    benefits: ['Multi-agent reception inbox', 'Strict role-based access control'],
+  },
+  {
+    slug: 'real-estate',
+    name: 'Real Estate Agencies',
+    headline: 'Qualify property buyers 24/7 & manage site-visit pipelines visually',
+    summary: 'Capture property portal leads, qualify budget and location via AI, share floor-plan PDFs, and track deals in Kanban pipelines.',
+    problems: [
+      'Property leads going cold when agents are on site visits',
+      'No visibility into which agent is handling which buyer',
+    ],
+    features: ['B4U CRM', 'B4U AI', 'B4U Inbox', 'B4U Flow'],
+    workflows: [
+      { title: 'Buyer Qualification', trigger: 'New property inquiry', outcome: 'AI collects budget, BHK preference, and schedules site visit in CRM' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets', 'HubSpot'],
+    benefits: ['Instant response to every portal lead', 'Visual Kanban deal tracking'],
+  },
+  {
+    slug: 'education',
+    name: 'Schools & Educational Institutions',
+    headline: 'Streamline admissions inquiries, parent updates & fee reminders',
+    summary: 'Answer prospective student questions around the clock, share course brochures, and broadcast verified parent notices.',
+    problems: [
+      'Admission seasons flooding counselors with repetitive questions',
+      'Important circulars missed in email inboxes',
+    ],
+    features: ['B4U AI', 'B4U Campaigns', 'B4U CRM'],
+    workflows: [
+      { title: 'Admissions Counselor AI', trigger: 'Parent asks about fees or curriculum', outcome: 'Send prospectus PDF and capture student grade in CRM' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets', 'Google Forms'],
+    benefits: ['24/7 admissions support', 'High-open-rate parent communication'],
+  },
+  {
+    slug: 'events',
+    name: 'Event Organizers',
+    headline: 'Automate attendee registrations, schedule updates & post-event follow-ups',
+    summary: 'Engage attendees from registration to check-in with QR links, speaker schedules, and broadcast reminders.',
+    problems: [
+      'Low attendee turnout due to buried email confirmations',
+      'Last-minute venue or schedule updates hard to communicate fast',
+    ],
+    features: ['B4U Campaigns', 'B4U Growth Tools', 'B4U Booking (Planned)'],
+    workflows: [
+      { title: 'Event Day Reminder', trigger: 'Morning of event', outcome: 'Send venue pin, entry instructions, and schedule to registered attendees' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets', 'Stripe'],
+    benefits: ['Higher event attendance', 'Instant schedule broadcast reach'],
+  },
+  {
+    slug: 'manufacturers',
+    name: 'Manufacturers & B2B Suppliers',
+    headline: 'Manage distributor inquiries, quote pipelines & catalog sharing on WhatsApp',
+    summary: 'Centralize B2B buyer inquiries, share technical spec PDFs, and track bulk quotes in multi-currency Kanban pipelines.',
+    problems: [
+      'Distributor relationships tied to individual sales reps’ personal phones',
+      'Slow quote follow-ups across regional teams',
+    ],
+    features: ['B4U CRM', 'B4U Inbox', 'B4U Developers'],
+    workflows: [
+      { title: 'Distributor RFQ Capture', trigger: 'Inbound bulk inquiry', outcome: 'Tag as Wholesale, attach catalog PDF, and assign to regional manager' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'REST API', 'Google Sheets'],
+    benefits: ['Company-owned B2B relationship history', 'Multi-currency deal tracking'],
+  },
+  {
+    slug: 'marketing-agencies',
+    name: 'Marketing Agencies',
+    headline: 'Run WhatsApp growth, AI agents & client workspaces from one platform',
+    summary: 'Manage multiple client workspaces with role-based access, MCP/API automation, and 0% Meta API markup.',
+    problems: [
+      'BSP per-message markups eating into client campaign margins',
+      'Clunky tool switching across client WhatsApp accounts',
+    ],
+    features: ['Agency & Enterprise', 'B4U Campaigns', 'B4U Developers', 'B4U AI'],
+    workflows: [
+      { title: 'Client Campaign Launch', trigger: 'Approved Meta template + CSV segment', outcome: 'Schedule broadcast and export delivery/read metrics for client reporting' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'MCP Server', 'n8n', 'Google Sheets'],
+    benefits: ['0% Meta markup for clients', 'Multi-workspace isolation & RBAC'],
+  },
+  {
+    slug: 'freelancers',
+    name: 'Freelancers & Consultants',
+    headline: 'Look like an enterprise team with AI replies & automated client follow-ups',
+    summary: 'Never miss a client inquiry while deep in work—let B4U AI qualify leads and keep your pipeline organized.',
+    problems: [
+      'Missing potential client leads during meetings or focus hours',
+      'Manual follow-up reminders slipping through the cracks',
+    ],
+    features: ['B4U AI', 'B4U CRM', 'B4U Growth Tools'],
+    workflows: [
+      { title: 'Discovery Call Qualifier', trigger: 'New WhatsApp message from portfolio link', outcome: 'AI asks project scope and budget, then saves lead to pipeline' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Stripe', 'Google Calendar'],
+    benefits: ['Instant professional responses 24/7', 'Simple CRM built for solo operators'],
+  },
+  {
+    slug: 'saas',
+    name: 'SaaS Companies',
+    headline: 'Automate onboarding, lifecycle nudges & AI-powered support via API & MCP',
+    summary: 'Connect your product backend via REST API and signed webhooks, power support with B4U AI, and manage users via MCP.',
+    problems: [
+      'Low email onboarding activation rates',
+      'Disconnected support chat and engineering workflows',
+    ],
+    features: ['B4U Developers', 'B4U AI', 'B4U Inbox', 'B4U Flow'],
+    workflows: [
+      { title: 'Trial Activation Nudge', trigger: 'REST API event on signup', outcome: 'Send onboarding checklist on WhatsApp and route replies to support' },
+    ],
+    integrations: ['REST API', 'MCP Server', 'Stripe', 'Supabase', 'GitHub'],
+    benefits: ['Developer-first REST API & MCP server', 'Knowledge-grounded AI support'],
+  },
+  {
+    slug: 'local-services',
+    name: 'Local Service Businesses',
+    headline: 'Turn local inquiries into booked jobs with zero missed messages',
+    summary: 'Capture leads from QR codes and click-to-chat links, send instant quotes, and automate follow-ups for salons, repair, and home services.',
+    problems: [
+      'Lost jobs when technicians can’t answer the phone',
+      'No easy way to ask past customers for repeat bookings or reviews',
+    ],
+    features: ['B4U Growth Tools', 'B4U Inbox', 'B4U Campaigns', 'B4U CRM'],
+    workflows: [
+      { title: 'Missed-Call / Inquiry Auto-Reply', trigger: 'New inbound WhatsApp chat', outcome: 'Collect service type and address, then notify team' },
+    ],
+    integrations: ['WhatsApp Business Cloud API', 'Google Sheets'],
+    benefits: ['Instant quote capture', 'Repeat service reminders'],
+  },
+];

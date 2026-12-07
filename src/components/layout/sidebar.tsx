@@ -8,8 +8,13 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { B4uBrand } from "@/components/layout/b4u-brand";
 import {
+  BarChart3,
+  Calendar,
+  Code2,
+  CreditCard,
   Crown,
   FileText,
+  HelpCircle,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -17,12 +22,14 @@ import {
   Plug,
   Settings,
   Shield,
+  ShoppingBag,
   Sparkles,
   Target,
   User,
   UserCog,
   Users,
   UsersRound,
+  Wallet,
   Workflow,
   X,
   Zap,
@@ -81,29 +88,40 @@ import {
 
 interface NavItem {
   href: string;
-  labelKey: string;
+  labelKey?: string;
+  label?: string;
   icon: typeof LayoutDashboard;
   /**
    * When true, the nav row renders a small "Beta" chip after the label.
    * Purely informational — doesn't affect routing or access.
    */
   beta?: boolean;
+  chip?: string;
 }
 
 const navItems: NavItem[] = [
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
   { href: "/inbox", labelKey: "chats", icon: MessageSquare },
-  { href: "/broadcasts", labelKey: "campaign", icon: Megaphone },
-  { href: "/templates", labelKey: "templates", icon: FileText },
-  { href: "/flows", labelKey: "flows", icon: Workflow },
   { href: "/contacts", labelKey: "contacts", icon: Users },
   { href: "/leads", labelKey: "leads", icon: Target },
-  { href: "/automations", labelKey: "automation", icon: Zap },
+  { href: "/pipelines", label: "CRM Pipelines", icon: UsersRound },
+  { href: "/broadcasts", labelKey: "campaign", icon: Megaphone },
+  { href: "/templates", labelKey: "templates", icon: FileText },
   { href: "/agents", labelKey: "aiEmployee", icon: Sparkles },
+  { href: "/flows", labelKey: "flows", icon: Workflow },
+  { href: "/automations", labelKey: "automation", icon: Zap },
+  { href: "/commerce", label: "Commerce", icon: ShoppingBag, chip: "Soon" },
+  { href: "/payments", label: "Payments", icon: CreditCard, beta: true },
+  { href: "/bookings", label: "Bookings", icon: Calendar, chip: "Plan" },
+  { href: "/growth-tools", label: "Growth Tools", icon: Sparkles, beta: true },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
 
-const bottomNavItems = [
+const bottomNavItems: NavItem[] = [
   { href: "/integrations", labelKey: "integrations", icon: Plug },
+  { href: "/developer-console", label: "Developers", icon: Code2 },
+  { href: "/settings?tab=billing", label: "Billing", icon: Wallet },
+  { href: "/help", label: "Help Center", icon: HelpCircle },
   { href: "/settings", labelKey: "settings", icon: Settings },
 ];
 
@@ -174,7 +192,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-4">
           <Link href="/dashboard" className="flex items-center text-white" onClick={onClose}>
-            <B4uBrand />
+            <B4uBrand variant="dark" />
           </Link>
           <button
             type="button"
@@ -211,14 +229,21 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                         : "text-[#c9c9e1] hover:bg-white/10 hover:text-white",
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{t(item.labelKey as string)}</span>
+                    <item.icon className="h-4 w-4 shrink-0" />
+                    <span className="flex-1 truncate">
+                      {item.label ?? t(item.labelKey as string)}
+                    </span>
                     {item.beta && (
                       <span
                         aria-label={t("beta")}
                         className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
                       >
                         {t("beta")}
+                      </span>
+                    )}
+                    {item.chip && (
+                      <span className="rounded-full border border-white/15 bg-white/5 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#c9c9e1]">
+                        {item.chip}
                       </span>
                     )}
                     {showUnreadDot && (
@@ -255,8 +280,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                         : "text-[#c9c9e1] hover:bg-white/10 hover:text-white",
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
-                    {t(item.labelKey as string)}
+                    <item.icon className="h-4 w-4 shrink-0" />
+                    <span className="flex-1 truncate">
+                      {item.label ?? t(item.labelKey as string)}
+                    </span>
                   </Link>
                 </li>
               );

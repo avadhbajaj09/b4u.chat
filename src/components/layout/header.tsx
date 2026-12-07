@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { Bell, LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { CommandPalette } from "@/components/layout/command-palette";
 import {
   Avatar,
   AvatarFallback,
@@ -34,6 +35,15 @@ const pageTitles: Record<string, string> = {
   "/settings": "settings",
 };
 
+const directTitles: Record<string, string> = {
+  "/commerce": "Commerce",
+  "/payments": "Payments",
+  "/bookings": "Bookings",
+  "/growth-tools": "Growth Tools",
+  "/analytics": "Analytics",
+  "/developer-console": "Developer Console",
+};
+
 function getPageTitleKey(pathname: string): string {
   if (pageTitles[pathname]) return pageTitles[pathname];
   const match = Object.entries(pageTitles).find(([path]) =>
@@ -55,6 +65,9 @@ export function Header({ onOpenSidebar }: HeaderProps) {
   const pathname = usePathname();
   const { profile, signOut } = useAuth();
   const titleKey = getPageTitleKey(pathname);
+  const directTitle = Object.entries(directTitles).find(
+    ([path]) => pathname === path || pathname.startsWith(`${path}/`),
+  )?.[1];
 
   const initial =
     profile?.full_name?.charAt(0)?.toUpperCase() ??
@@ -74,11 +87,19 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           <Menu className="h-5 w-5" />
         </button>
         <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
-          {t(titleKey as string)}
+          {directTitle ?? t(titleKey as string)}
         </h1>
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        <CommandPalette />
+        <Link
+          href="/notifications"
+          aria-label="Notifications"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <Bell className="h-4 w-4" />
+        </Link>
         <ModeToggle />
 
         <DropdownMenu>

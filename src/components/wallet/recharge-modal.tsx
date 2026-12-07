@@ -39,7 +39,7 @@ export function RechargeModal({
   open,
   onOpenChange,
   upiId = '',
-  upiName = 'SandeshAI',
+  upiName = 'B4U.chat',
   onSuccess,
 }: RechargeModalProps) {
   const [method, setMethod] = useState<'stripe' | 'upi'>('stripe')
@@ -56,7 +56,7 @@ export function RechargeModal({
   // Generate UPI URI
   const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
     upiName
-  )}&am=${amount}&cu=INR&tn=${encodeURIComponent(`SandeshAI Wallet Topup ₹${amount}`)}`
+  )}&am=${amount}&cu=INR&tn=${encodeURIComponent(`B4U.chat Wallet Topup ₹${amount}`)}`
 
   useEffect(() => {
     if (!open) {

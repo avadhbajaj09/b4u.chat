@@ -49,7 +49,7 @@ export default async function ConnectCodex({ searchParams }: {
           <p>An owner or admin can connect this workspace to Codex.</p>
         ) : pending ? (
           <>
-            <p className="text-sm leading-6">Codex can read this workspace's conversations, contacts, and template status. Choose any additional permissions you want to approve.</p>
+            <p className="text-sm leading-6">Codex can read this workspace&apos;s conversations, contacts, and template status. Choose any additional permissions you want to approve.</p>
             <form action="/api/codex/authorize" method="post" className="space-y-5">
               <input type="hidden" name="request" value={intent} />
               <input type="hidden" name="workspace" value={ctx.accountId} />

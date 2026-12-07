@@ -1,380 +1,447 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
-import {
-  MessageSquare,
-  Zap,
-  Bot,
-  Users,
-  Check,
-  ArrowRight,
-  Shield,
-  Sparkles,
-  ExternalLink,
-  ChevronRight,
-  PhoneCall,
-  Clock,
-  BarChart3,
-} from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
+import { PublicShell } from '@/components/public/public-shell';
+import { WhatsAppSearchWidget } from '@/components/home/whatsapp-search-widget';
+import { AiSuiteSection } from '@/components/home/ai-suite-section';
+import { TutorialsAndFaqs } from '@/components/home/tutorials-and-faqs';
+import { QuickSignupSection } from '@/components/home/quick-signup-section';
 
-export const metadata = {
-  title: 'WhatsApp Business Inbox, Templates & Broadcasts',
-  description: 'Read and reply to WhatsApp Business messages, follow up with leads, manage templates, and track broadcasts from b4u.chat.',
+export const metadata: Metadata = {
+  title: 'B4U.chat — Official WhatsApp Business API Platform & CRM',
+  description:
+    'Send bulk WhatsApp campaigns, deploy AI chatbots, manage a shared team inbox & CRM, and automate WhatsApp workflows with 0% Meta API markup.',
   alternates: { canonical: '/' },
-  robots: { index: true, follow: true },
+  openGraph: {
+    title: 'B4U.chat — Official WhatsApp Business API Platform & CRM',
+    description:
+      'Market, Sell, Support, Automate. All On WhatsApp with 0% Meta API markup.',
+    url: 'https://b4u.chat',
+    siteName: 'b4u.chat',
+    type: 'website',
+  },
 };
+
+function MediaVideoBox({ src, label }: { src: string; label: string }) {
+  return (
+    <div className="overflow-hidden rounded-3xl border border-[#5E4BF4]/15 bg-[#F3F1FF] p-3 sm:p-5">
+      <video
+        src={src}
+        aria-label={label}
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        className="w-full rounded-2xl bg-white shadow-sm"
+      />
+    </div>
+  );
+}
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-indigo-500 selection:text-white">
-      {/* ── Sticky Top Navigation ──────────────────────────────────── */}
-      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-emerald-400 flex items-center justify-center text-white shadow-md shadow-indigo-200 transition-transform duration-200 group-hover:scale-105">
-              <MessageSquare className="w-5 h-5 fill-white/20" />
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xl font-bold tracking-tight text-slate-900">
-                b4u<span className="text-indigo-600">.chat</span>
-              </span>
-              <span className="text-[10px] font-semibold text-emerald-600 tracking-wider uppercase">
-                WhatsApp Business Inbox
-              </span>
-            </div>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
-            <a href="#features" className="hover:text-indigo-600 transition-colors">
-              Features
-            </a>
-            <Link href="/codex" className="hover:text-indigo-600 transition-colors">Codex</Link>
-            <a href="#pricing" className="hover:text-indigo-600 transition-colors">
-              Pricing
-            </a>
-            <a href="#zero-markup" className="hover:text-indigo-600 transition-colors">
-              0% Markup
-            </a>
-            <Link href="/privacy" className="hover:text-indigo-600 transition-colors">
-              Privacy Policy
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="px-4 py-2 text-sm font-semibold text-slate-700 hover:text-indigo-600 transition-colors"
-            >
-              Log in
-            </Link>
-            <Link
-              href="/signup"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 text-white text-sm font-semibold shadow-md shadow-indigo-200 hover:shadow-lg hover:shadow-indigo-300 hover:-translate-y-0.5 transition-all duration-200"
-            >
-              Start 7-day free trial
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* ── Hero Section ───────────────────────────────────────────── */}
-      <section className="relative overflow-hidden pt-12 pb-20 lg:pt-20 lg:pb-28 bg-[radial-gradient(ellipse_80%_60%_at_50%_-20%,rgba(99,102,241,0.12),rgba(255,255,255,0))]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10">
-          {/* Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-50 border border-slate-200/80 shadow-xs mb-8">
-            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-xs font-semibold text-slate-700 tracking-wide">
-              Official WhatsApp Cloud API &bull; 1-Click Facebook Onboarding
-            </span>
+    <PublicShell>
+      {/* ── Clean Hero ─────────────────────────────────────────────────── */}
+      <section className="pt-14 pb-12 sm:pt-20 sm:pb-16">
+        <div className="mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-semibold text-slate-700">
+            <span className="size-2 rounded-full bg-emerald-500" />
+            Official WhatsApp Business API &bull; 0% Meta Markup
           </div>
 
-          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-slate-900 max-w-5xl mx-auto leading-[1.15]">
-            Market, Sell, Support, Automate.{' '}
-            <span className="block mt-2 bg-gradient-to-r from-indigo-600 via-indigo-500 to-emerald-500 bg-clip-text text-transparent">
-              All On WhatsApp.
-            </span>
+          <h1 className="mt-6 font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-6xl">
+            Market, Sell, Support, Automate.
+            <span className="mt-1 block text-[#5E4BF4]">All On WhatsApp.</span>
           </h1>
 
-          <p className="mt-6 text-lg sm:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed">
-            Run bulk marketing campaigns, automate AI customer replies, and manage high-volume customer chats with{' '}
-            <span className="font-semibold text-slate-900">0% Meta API markup</span>. Built for modern businesses and non-tech teams.
+          <p className="mx-auto mt-5 max-w-2xl text-base text-slate-600 sm:text-lg">
+            Send bulk WhatsApp campaigns, deploy AI chatbots, and manage leads from one shared team inbox with 0% markup on Meta rates.
           </p>
 
-          <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
             <Link
               href="/signup"
-              className="w-full sm:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-700 hover:to-indigo-600 text-white text-base font-bold shadow-xl shadow-indigo-500/25 hover:-translate-y-0.5 transition-all duration-200"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#5E4BF4] px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition-colors hover:bg-[#4E3CE0]"
             >
-              Start 7-day free trial &rarr;
+              Get started free <ArrowRight className="size-4" />
             </Link>
             <Link
-              href="/login"
-              className="w-full sm:w-auto px-8 py-4 rounded-xl border-2 border-slate-200 hover:border-slate-300 bg-white text-slate-800 text-base font-bold transition-all duration-200 hover:bg-slate-50"
+              href="/contact"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3.5 text-sm font-semibold text-slate-800 transition-colors hover:border-[#5E4BF4] hover:text-[#5E4BF4]"
             >
-              Open Dashboard
+              Book a demo
             </Link>
           </div>
-
-          {/* Value Badges */}
-          <div className="mt-12 flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-xs sm:text-sm font-medium text-slate-500">
-            <div className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-500 stroke-[3]" /> No credit card required
-            </div>
-            <div className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-500 stroke-[3]" /> 0% Markup on Meta Rates
-            </div>
-            <div className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-500 stroke-[3]" /> 2-minute setup via Facebook
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* ── Social Proof & Trust ────────────────────────────────────── */}
-      <section className="py-8 bg-slate-50 border-y border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Empowering modern businesses across Retail, Real Estate, Healthcare &amp; Services
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-8 sm:gap-16 opacity-70 grayscale hover:grayscale-0 transition-all">
-            <span className="text-sm font-bold text-slate-700 tracking-wider">B4U.CHAT</span>
-            <span className="text-sm font-bold text-slate-700 tracking-wider">BAJAJ MOTORS</span>
-            <span className="text-sm font-bold text-slate-700 tracking-wider">ECOMMERCE PRO</span>
-            <span className="text-sm font-bold text-slate-700 tracking-wider">RETAIL HUB</span>
-            <span className="text-sm font-bold text-slate-700 tracking-wider">GROWTH VENTURES</span>
-          </div>
+      {/* ── Interactive WhatsApp Custom Message Search Box ──────────────── */}
+      <section className="pb-20 pt-4">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          <WhatsAppSearchWidget />
         </div>
       </section>
 
-      {/* ── Features Grid ─────────────────────────────────────────── */}
-      <section id="features" className="py-20 lg:py-28">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-xs font-bold text-indigo-600 uppercase tracking-widest">
-              Everything You Need
+      {/* ── Everything you need to grow on WhatsApp ────────────────────── */}
+      <section id="features" className="border-t border-slate-100 py-20">
+        <div className="mx-auto max-w-6xl space-y-24 px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">
+              Everything you need to grow on{' '}
+              <span className="text-[#5E4BF4]">WhatsApp</span>
             </h2>
-            <p className="mt-3 text-3xl sm:text-4xl font-extrabold text-slate-900">
-              Powerful tools built for real business results
-            </p>
-            <p className="mt-4 text-base text-slate-600">
-              Designed from the ground up so anyone on your team can send campaigns, close leads, and answer inquiries without engineering support.
-            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {/* Feature 1 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <Zap className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Bulk WhatsApp Broadcasts</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Send pre-approved template marketing campaigns to thousands of opt-in customers with personalized tags, media, and interactive quick-reply buttons.
+          {/* #Marketing — Bulk WhatsApp Campaigns */}
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <span className="text-xs font-bold text-[#5E4BF4]">#Marketing</span>
+              <h3 className="mt-2 font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                Bulk WhatsApp Campaigns
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                Send bulk WhatsApp messages and carousel campaigns using the official WhatsApp Business API, with real time analytics and scheduling.
               </p>
-            </div>
-
-            {/* Feature 2 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <Users className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Multi-Agent Team Inbox</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Empower your entire sales and support team to chat from a single WhatsApp number. Assign conversations, add private internal notes, and track response times.
-              </p>
-            </div>
-
-            {/* Feature 3 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <Bot className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">24/7 AI Employee &amp; Chatbot</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Never lose a lead outside business hours. Intelligent AI agents qualify prospects, answer product questions, and route warm buyers directly to human reps.
-              </p>
-            </div>
-
-            {/* Feature 4 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <Shield className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">1-Click Facebook Onboarding</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Connect your WhatsApp Business Account in 2 minutes using Meta Embedded Signup. No complex developer settings, API keys, or manual server configs.
-              </p>
-            </div>
-
-            {/* Feature 5 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <BarChart3 className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">Real-Time Delivery Analytics</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Track open rates, click-through metrics, delivery failures, and customer engagement live on your dashboard with instant reporting.
-              </p>
-            </div>
-
-            {/* Feature 6 */}
-            <div className="p-8 rounded-2xl bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5 transition-all duration-300 group">
-              <div className="w-12 h-12 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-3">No Code Automations</h3>
-              <p className="text-slate-600 text-sm leading-relaxed">
-                Build welcome flows, order confirmation pings, abandoned cart reminders, and lead follow-up sequences using an intuitive visual editor.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 0% Markup Comparison Section ───────────────────────────── */}
-      <section id="zero-markup" className="py-16 bg-slate-900 text-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl mx-auto text-center mb-12">
-            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-              Fair &amp; Transparent Billing
-            </span>
-            <h2 className="mt-4 text-3xl sm:text-4xl font-extrabold tracking-tight">
-              Why Pay 20% to 50% Markup On Your WhatsApp Messages?
-            </h2>
-            <p className="mt-4 text-slate-300 text-base leading-relaxed">
-              Traditional BSPs add heavy hidden surcharges to Meta&apos;s base conversation fees. With b4u.chat, you pay{' '}
-              <strong className="text-white">0% markup</strong>. You pay Meta directly at actual cost.
-            </p>
-          </div>
-
-          <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div className="bg-slate-800/80 border border-slate-700 p-8 rounded-2xl">
-              <div className="text-red-400 font-semibold text-sm mb-2">Other Traditional Platforms</div>
-              <h3 className="text-2xl font-bold mb-4">Hidden Per-Message Fees</h3>
-              <ul className="space-y-3 text-sm text-slate-300">
-                <li className="flex items-center gap-2">
-                  <span className="text-red-400 font-bold">&times;</span> Heavy markup added to Meta conversation rates
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-red-400 font-bold">&times;</span> Expensive credits wallet that expires
-                </li>
-                <li className="flex items-center gap-2">
-                  <span className="text-red-400 font-bold">&times;</span> Hidden platform delivery fees
-                </li>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
+                {[
+                  'Send text, images, videos, documents, and swipeable carousel templates',
+                  'Upload your contacts from Excel or CSV in a few clicks',
+                  'Add quick reply, website, call, and WhatsApp form buttons inside messages',
+                  'Official WhatsApp Business API with Meta pricing and zero markup',
+                  'Track sent, delivered, read, replied, and failed messages in real time',
+                  'Schedule campaigns and retarget contacts by message status',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-4 shrink-0 text-[#5E4BF4]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
+            <div className="lg:col-span-7">
+              <MediaVideoBox
+                src="/media/home/whatsapp-bulk-broadcasting.webm"
+                label="Bulk WhatsApp Campaigns animation"
+              />
+            </div>
+          </div>
 
-            <div className="bg-gradient-to-b from-indigo-900/60 to-slate-800 border border-indigo-500/40 p-8 rounded-2xl relative shadow-xl shadow-indigo-500/10">
-              <div className="absolute top-4 right-4 px-3 py-1 bg-emerald-500 text-slate-900 font-bold text-xs rounded-full">
-                RECOMMENDED
-              </div>
-              <div className="text-indigo-300 font-semibold text-sm mb-2">b4u.chat Solution</div>
-              <h3 className="text-2xl font-bold mb-4">100% Direct at 0% Markup</h3>
-              <ul className="space-y-3 text-sm text-slate-200">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 stroke-[3]" /> Exact Meta rates &mdash; 0% markup
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 stroke-[3]" /> Meta bills your own WhatsApp Business Account
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-emerald-400 stroke-[3]" /> Review messaging charges and invoices in Meta Billing
-                </li>
+          {/* #Sales — AI WhatsApp Chatbot */}
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="order-2 lg:order-1 lg:col-span-7">
+              <MediaVideoBox
+                src="/media/home/whatsapp-ai-chatbot.webm"
+                label="AI WhatsApp Chatbot animation"
+              />
+            </div>
+            <div className="order-1 lg:order-2 lg:col-span-5">
+              <span className="text-xs font-bold text-[#5E4BF4]">#Sales</span>
+              <h3 className="mt-2 font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                AI WhatsApp Chatbot
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                Automate customer conversations, qualify leads, and book appointments using AI powered WhatsApp chatbots trained on your business data.
+              </p>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
+                {[
+                  'Create no code AI chatbots using your business data or drag and drop builder',
+                  'Automatically qualify WhatsApp leads from Facebook and Instagram ads',
+                  'Reply instantly to customer queries, qualify leads, and book appointments 24/7',
+                  'Use advanced automation with Google Sheets, webhooks, time delays, and WhatsApp forms',
+                  'Automatically route qualified chats to your team when needed',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-4 shrink-0 text-[#5E4BF4]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* ── Pricing Section ────────────────────────────────────────── */}
-      <section id="pricing" className="py-20 lg:py-28 bg-slate-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-xs font-bold text-indigo-600 uppercase tracking-widest">Simple Plans</h2>
-          <p className="mt-3 text-3xl sm:text-4xl font-extrabold text-slate-900">
-            Start Free, Upgrade When You Grow
-          </p>
-          <p className="mt-4 text-slate-600 text-base max-w-xl mx-auto">
-            Try all features free for 7 days. Cancel anytime with a single click.
-          </p>
-
-          <div className="mt-12 max-w-lg mx-auto bg-white rounded-3xl border border-slate-200 shadow-xl p-8 sm:p-10 relative">
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-indigo-600 text-white text-xs font-bold uppercase tracking-wider">
-              Most Popular
+          {/* #Support — WhatsApp Team Inbox & CRM */}
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <span className="text-xs font-bold text-[#5E4BF4]">#Support</span>
+              <h3 className="mt-2 font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+                WhatsApp Team Inbox &amp; CRM
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                Manage WhatsApp leads, customer conversations, and your whole team from one shared inbox and built-in WhatsApp CRM, on one WhatsApp number.
+              </p>
+              <ul className="mt-5 space-y-2.5 text-sm text-slate-700">
+                {[
+                  'Manage sales, support, and operations teams from one centralized WhatsApp inbox',
+                  'Capture and manage all your WhatsApp leads from first message to final conversion',
+                  'Assign, transfer, and distribute chats automatically between team members',
+                  'Let multiple team members manage customers from one WhatsApp number',
+                  'Track follow ups, notes, tags, and team activity in real time',
+                  'Keep using the WhatsApp Business App on the same number with coexistence',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2.5">
+                    <Check className="mt-0.5 size-4 shrink-0 text-[#5E4BF4]" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-
-            <h3 className="text-2xl font-bold text-slate-900 mt-2">All-in-One Growth Plan</h3>
-            <p className="text-slate-500 text-sm mt-2">Full access to broadcasts, chatbots, and team inbox.</p>
-
-            <div className="my-8">
-              <span className="text-5xl font-black text-slate-900">₹999</span>
-              <span className="text-slate-500 font-medium text-base"> / month</span>
-              <p className="text-xs text-emerald-600 font-semibold mt-1">7 Days Free Trial Included</p>
+            <div className="lg:col-span-7">
+              <MediaVideoBox
+                src="/media/home/live-chat.webm"
+                label="WhatsApp Team Inbox and CRM animation"
+              />
             </div>
-
-            <ul className="space-y-4 text-left text-sm text-slate-600 mb-8">
-              <li className="flex items-center gap-3">
-                <Check className="w-5 h-5 text-indigo-600 shrink-0" />
-                <span>Unlimited WhatsApp Conversations</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <Check className="w-5 h-5 text-indigo-600 shrink-0" />
-                <span>Bulk Broadcast Campaigns with CSV import</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <Check className="w-5 h-5 text-indigo-600 shrink-0" />
-                <span>Shared Team Inbox for unlimited agents</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <Check className="w-5 h-5 text-indigo-600 shrink-0" />
-                <span>AI Automated Auto-Replies &amp; Lead Qualification</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <Check className="w-5 h-5 text-indigo-600 shrink-0" />
-                <span>0% Meta API Markup guarantee</span>
-              </li>
-            </ul>
-
-            <Link
-              href="/signup"
-              className="block w-full py-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-base shadow-lg shadow-indigo-200 transition-all hover:-translate-y-0.5"
-            >
-              Start 7-Day Free Trial
-            </Link>
           </div>
         </div>
       </section>
 
-      {/* ── Footer ─────────────────────────────────────────────────── */}
-      <footer className="bg-white border-t border-slate-200 py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm">
-              M
+      {/* ── #Automation: Set it up once. Let it run forever. ───────────── */}
+      <section className="border-t border-slate-100 bg-slate-50/50 py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <span className="text-xs font-bold text-[#5E4BF4]">#Automation</span>
+            <h2 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              Set it up once. Let it run forever.
+            </h2>
+          </div>
+
+          {/* Top 2 Cards */}
+          <div className="mt-12 grid gap-6 md:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Facebook &amp; Instagram Lead Ads &rarr; WhatsApp
+                </h3>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Automatically send a WhatsApp message the moment someone submits your Facebook or Instagram lead form, so you can qualify and convert leads before competitors reach them.
+                </p>
+              </div>
+              <div className="mt-5 overflow-hidden rounded-2xl bg-[#F5F3FF] p-3">
+                <Image
+                  src="/media/home/lead-ads-whatsapp.webp"
+                  alt="Facebook and Instagram Lead Ads to WhatsApp flow"
+                  width={768}
+                  height={540}
+                  className="h-auto w-full rounded-xl object-contain"
+                />
+              </div>
             </div>
-            <span className="font-bold text-slate-800">b4u.chat</span>
+
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  WhatsApp API Integration
+                </h3>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Trigger WhatsApp messages from your website, app, or CRM with a simple REST API (Python, PHP, Node.js), or connect Zapier, Pabbly, and n8n.
+                </p>
+              </div>
+              <div className="mt-5 overflow-hidden rounded-2xl bg-[#F5F3FF] p-3">
+                <Image
+                  src="/media/home/whatsapp-api-integration.webp"
+                  alt="WhatsApp REST API integration workflow"
+                  width={768}
+                  height={540}
+                  className="h-auto w-full rounded-xl object-contain"
+                />
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-6 text-sm text-slate-500">
-            <Link href="/privacy" className="hover:text-indigo-600 transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="hover:text-indigo-600 transition-colors">
-              Terms of Service
-            </Link>
-            <Link href="/support" className="hover:text-indigo-600">Support</Link>
-            <Link href="/codex" className="hover:text-indigo-600">WhatsApp for Codex</Link>
-            <Link href="/login" className="hover:text-indigo-600 transition-colors">
-              Login
-            </Link>
-            <Link href="/signup" className="hover:text-indigo-600 transition-colors">
-              Register
-            </Link>
+          {/* Bottom 3 Animated Cards */}
+          <div className="mt-6 grid gap-6 md:grid-cols-3">
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  WhatsApp Drip Campaigns &amp; Follow-ups
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Send automated WhatsApp follow-up messages on scheduled days to nurture leads and increase conversions.
+                </p>
+              </div>
+              <div className="mt-4">
+                <MediaVideoBox
+                  src="/media/home/whatsapp-drip-campaign.webm"
+                  label="WhatsApp Drip Campaigns animation"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Reminder Automation
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Automatically send payment reminders, follow ups, birthday wishes, and appointment alerts on WhatsApp.
+                </p>
+              </div>
+              <div className="mt-4">
+                <MediaVideoBox
+                  src="/media/home/reminder-automation.webm"
+                  label="Reminder Automation animation"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-base font-bold text-slate-900">
+                  Google Sheets &amp; Forms Automation
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                  Send WhatsApp messages from Google Sheets or automatically trigger messages when someone submits a Google Form.
+                </p>
+              </div>
+              <div className="mt-4">
+                <MediaVideoBox
+                  src="/media/home/google-sheet-automation.webm"
+                  label="Google Sheets and Forms Automation animation"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Collect leads and accept payments, inside WhatsApp. ────────── */}
+      <section className="py-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <h2 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+              Collect leads and accept payments,{' '}
+              <span className="text-[#5E4BF4]">inside WhatsApp.</span>
+            </h2>
           </div>
 
-          <p className="text-xs text-slate-400">
-            &copy; {new Date().getFullYear()} b4u.chat. Official Meta WhatsApp Cloud API Solution.
+          <div className="mt-12 grid gap-6 md:grid-cols-2">
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-xl font-bold text-slate-900">WhatsApp Flows</h3>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Capture leads, book appointments, and collect customer details with interactive WhatsApp forms directly inside the chat, without redirects or external links.
+                </p>
+              </div>
+              <div className="mt-5 overflow-hidden rounded-2xl bg-[#F5F3FF] p-3">
+                <Image
+                  src="/media/home/whatsapp-flows.webp"
+                  alt="WhatsApp Flows interactive form screens"
+                  width={768}
+                  height={620}
+                  className="h-auto w-full rounded-xl object-contain"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col justify-between rounded-3xl border border-slate-200 bg-white p-6">
+              <div>
+                <h3 className="font-display text-xl font-bold text-slate-900">WhatsApp Payments</h3>
+                <p className="mt-1.5 text-sm text-slate-600">
+                  Accept payments inside WhatsApp with payment links and gateway integrations (Stripe active for billing; Razorpay, PayU, and BillDesk on roadmap) for faster checkouts.
+                </p>
+              </div>
+              <div className="mt-5 overflow-hidden rounded-2xl bg-[#F5F3FF] p-3">
+                <Image
+                  src="/media/home/whatsapp-payments.webp"
+                  alt="WhatsApp Payments checkout experience"
+                  width={768}
+                  height={500}
+                  className="h-auto w-full rounded-xl object-contain"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── AI Suite: Meet Your AI Team for WhatsApp Marketing ────────── */}
+      <AiSuiteSection />
+
+      {/* ── Start with a 7-day free trial / Go live in 3 steps ─────────── */}
+      <section className="pb-20">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-10 rounded-3xl border border-slate-200 bg-slate-50/70 p-8 sm:p-12 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-5">
+              <h2 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
+                Start with a 7-day free trial of Pro.
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                No credit card. Get your WhatsApp Business API live in minutes.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link
+                  href="/signup"
+                  className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800"
+                >
+                  Get started free
+                </Link>
+                <Link
+                  href="/contact"
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-800 hover:border-[#5E4BF4]"
+                >
+                  Book a demo
+                </Link>
+              </div>
+            </div>
+
+            <div className="space-y-4 lg:col-span-7">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#5E4BF4]">
+                Go live in 3 steps
+              </p>
+              {[
+                {
+                  step: '1',
+                  title: 'Create your free account',
+                  desc: 'Sign up in 1 minute. No credit card needed.',
+                },
+                {
+                  step: '2',
+                  title: 'Connect your WhatsApp number',
+                  desc: "Link your number through Meta's official signup, or keep using the WhatsApp Business App with coexistence.",
+                },
+                {
+                  step: '3',
+                  title: 'Send your first campaign',
+                  desc: 'Upload contacts from Excel or CSV, pick a template message, and send bulk WhatsApp messages.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.step}
+                  className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-white p-4"
+                >
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[#EEF2FF] text-sm font-bold text-[#5E4BF4]">
+                    {item.step}
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
+                    <p className="mt-0.5 text-xs text-slate-600">{item.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Trusted Banner (Clean, No Invented Quotes) ─────────────────── */}
+      <section className="py-10 text-center">
+        <div className="mx-auto max-w-4xl px-4">
+          <h2 className="font-display text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            Trusted by businesses across industries.
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            E-commerce &bull; Retail &bull; Real Estate &bull; Healthcare &bull; Education &bull; Agencies
           </p>
         </div>
-      </footer>
-    </div>
+      </section>
+
+      {/* ── Tutorials & FAQs ───────────────────────────────────────────── */}
+      <TutorialsAndFaqs />
+
+      {/* ── Quick Signup Card ─────────────────────────────────────────── */}
+      <QuickSignupSection />
+    </PublicShell>
   );
 }

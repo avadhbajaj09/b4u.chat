@@ -31,6 +31,8 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import { ConnectWhatsAppModal } from '@/components/dashboard/connect-whatsapp-modal';
+import { WhatsAppAccountOverviewCard } from '@/components/dashboard/whatsapp-account-overview';
+import type { WhatsAppAccountOverview } from '@/lib/whatsapp/account-overview';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
 
 const MASKED_TOKEN = '••••••••••••••••';
@@ -92,6 +94,7 @@ export function WhatsAppConfig() {
   const [statusMeta, setStatusMeta] = useState<MetaErrorMeta | null>(null);
   const [saveFailure, setSaveFailure] = useState<MetaFailure | null>(null);
   const [wabaSubscription, setWabaSubscription] = useState<WabaSubscription | null>(null);
+  const [accountOverview, setAccountOverview] = useState<WhatsAppAccountOverview | null>(null);
   // Guards against re-hydrating the form when the load effect below
   // re-runs for reasons unrelated to actually switching accounts —
   // e.g. Supabase's onAuthStateChange fires a token refresh (new
@@ -196,16 +199,19 @@ export function WhatsAppConfig() {
             setStatusMessage('');
             setStatusMeta(null);
             setWabaSubscription(payload.waba_subscription ?? null);
+            setAccountOverview(payload.account_overview ?? null);
           } else {
             setConnectionStatus('disconnected');
             setResetReason(payload.needs_reset ? 'token_corrupted' : payload.reason === 'meta_api_error' ? 'meta_api_error' : null);
             setStatusMessage(payload.message || '');
             setStatusMeta(payload.meta ?? null);
             setWabaSubscription(null);
+            setAccountOverview(null);
           }
         } catch (err) {
           console.error('Health check failed:', err);
           setConnectionStatus('disconnected');
+          setAccountOverview(null);
         }
       } else {
         setConnectionStatus('disconnected');
@@ -213,6 +219,7 @@ export function WhatsAppConfig() {
         setStatusMessage('');
         setStatusMeta(null);
         setWabaSubscription(null);
+        setAccountOverview(null);
       }
     } catch (err) {
       console.error('fetchConfig error:', err);
@@ -371,6 +378,7 @@ export function WhatsAppConfig() {
         setStatusMessage('');
         setStatusMeta(null);
         setWabaSubscription(payload.waba_subscription ?? null);
+        setAccountOverview(payload.account_overview ?? null);
         toast.success(
           payload.phone_info?.verified_name
             ? t('connectedTo', { name: payload.phone_info.verified_name })
@@ -382,6 +390,7 @@ export function WhatsAppConfig() {
         setStatusMessage(payload.message || '');
         setStatusMeta(payload.meta ?? null);
         setWabaSubscription(null);
+        setAccountOverview(null);
         toast.error(payload.message || t('apiConnectionFailed'), { duration: 10000 });
       }
     } catch (err) {
@@ -447,6 +456,7 @@ export function WhatsAppConfig() {
       setStatusMeta(null);
       setSaveFailure(null);
       setWabaSubscription(null);
+      setAccountOverview(null);
     } catch (err) {
       console.error('Reset error:', err);
       toast.error(t('resetFailed'));
@@ -518,6 +528,15 @@ export function WhatsAppConfig() {
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
       {/* Main config form */}
       <div className="space-y-6">
+        {/* Dynamic Connected Account Overview */}
+        {connectionStatus === 'connected' && accountOverview && (
+          <WhatsAppAccountOverviewCard
+            connected={true}
+            overview={accountOverview}
+            onRefresh={() => accountId && fetchConfig(accountId)}
+          />
+        )}
+
         {/* 1-Click Embedded Signup Banner */}
         <div className="p-5 rounded-2xl bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-purple-600/10 border border-blue-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>

@@ -14,6 +14,7 @@
  */
 
 export const THEME_IDS = [
+  "burnt",
   "violet",
   "emerald",
   "cobalt",
@@ -67,6 +68,12 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ReadonlyArray<ThemeMeta> = [
+  {
+    id: "burnt",
+    name: "Burnt Orange",
+    tagline: "Warm, cinematic B4U signature.",
+    swatch: "#C34B0B",
+  },
   {
     id: "violet",
     name: "Violet",
