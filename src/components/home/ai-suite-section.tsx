@@ -22,7 +22,7 @@ const INCOMING_AD_LEADS = [
 ];
 
 export function AiSuiteSection() {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(5);
   const [hoveredCard, setHoveredCard] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export function AiSuiteSection() {
   // Derive smooth cycling phases (0..5)
   const campaignLaunched = step >= 1;
   const campaignReadCount = step >= 4 ? '38,940' : step >= 2 ? '38,865' : '38,817';
-  const adLeadsVisible = Math.min(3, (step % 4) + 1);
+  const adLeadsVisible = Math.min(3, (step % 3) + 1);
   const adLeadCount = 126 + adLeadsVisible;
 
   // Sales Agent WhatsApp chat cycle (phases 0..5)
