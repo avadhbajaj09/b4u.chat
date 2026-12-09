@@ -14,6 +14,7 @@ import {
   CreditCard,
   Crown,
   FileText,
+  GraduationCap,
   HelpCircle,
   LayoutDashboard,
   LogOut,
@@ -146,12 +147,20 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const isGurujiWorkspace =
     profile?.email?.toLowerCase() === "avadhbajaj02@gmail.com" ||
     account?.name?.toLowerCase().includes("guruji");
+  const isGssWorkspace =
+    profile?.email?.toLowerCase() === "gsskhargone@gmail.com" ||
+    account?.name?.toLowerCase().includes("gokuldas");
   const visibleNavItems = isGurujiWorkspace
     ? [
         ...navItems,
         { href: "/travel", label: "Guruji Travel", icon: Plane, chip: "AI" },
       ]
-    : navItems;
+    : isGssWorkspace
+      ? [
+          ...navItems,
+          { href: "/gss", label: "GSS Admissions", icon: GraduationCap, chip: "2027" },
+        ]
+      : navItems;
 
   // Close the drawer when route changes — users opened it to navigate,
   // so once they pick a destination the drawer should get out of the way.

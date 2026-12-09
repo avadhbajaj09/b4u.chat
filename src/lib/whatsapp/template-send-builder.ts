@@ -199,6 +199,7 @@ function buttonNeedsSendParam(
       // template's example as a default).
       return true;
     case 'QUICK_REPLY':
+      return (override ?? button.payload) !== undefined;
     case 'PHONE_NUMBER':
       return override !== undefined;
   }
@@ -237,13 +238,12 @@ function buildButtonComponent(
       };
     }
     case 'QUICK_REPLY': {
-      // Only included when the caller explicitly overrides the
-      // payload (rare — usually QR buttons use their default text).
+      const qrPayload = override ?? button.payload;
       return {
         type: 'button',
         sub_type: 'quick_reply',
         index: String(index),
-        parameters: [{ type: 'payload', payload: override! }],
+        parameters: [{ type: 'payload', payload: qrPayload! }],
       };
     }
     case 'PHONE_NUMBER':

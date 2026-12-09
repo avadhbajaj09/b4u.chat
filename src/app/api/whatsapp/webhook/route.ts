@@ -30,6 +30,7 @@ import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { recordDelivery } from '@/lib/woocommerce/cloud'
 import { syncInboundReply, syncDeliveryFailure } from '@/lib/google/sync'
 import { dispatchGurujiTravelInbound } from '@/lib/guruji-travel/runtime'
+import { dispatchGssAdmissionInbound } from '@/lib/gss/runtime'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -1107,8 +1108,41 @@ async function processMessage(
     console.error('[guruji-travel] inbound dispatch failed:', err)
   }
 
+  // Isolated Gokuldas Sainik School (AISSEE 2027-28) admissions assistant
+  // (runs ONLY for verified gsskhargone@gmail.com workspace and campaign-scoped turns).
+  let gssHandled = false
+  if (!travelHandled) {
+    try {
+      let contextTemplateName: string | null = null
+      if (replyToInternalId) {
+        const { data: parentMsg } = await supabaseAdmin()
+          .from('messages')
+          .select('template_name')
+          .eq('id', replyToInternalId)
+          .maybeSingle()
+        contextTemplateName = (parentMsg?.template_name as string | null) ?? null
+      }
+      const gssOutcome = await dispatchGssAdmissionInbound({
+        accountId,
+        userId: configOwnerUserId,
+        contactId: contactRecord.id,
+        contactPhone: contactRecord.phone ?? message.from ?? null,
+        conversationId: conversation.id,
+        inboundMessageId: message.id,
+        messageType: message.type,
+        contentText: contentText || message.text?.body || message.button?.text || '',
+        interactiveReplyId,
+        contextTemplateName,
+        conversationAiPaused: Boolean(conversation.ai_paused),
+      })
+      gssHandled = gssOutcome.handled
+    } catch (err) {
+      console.error('[gss] inbound dispatch failed:', err)
+    }
+  }
+
   // Keep automated sends paused until the production sender and inbox are verified.
-  if (!travelHandled && process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
+  if (!travelHandled && !gssHandled && process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
     // ============================================================
     // Flow runner dispatch.
     //

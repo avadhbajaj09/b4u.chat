@@ -334,7 +334,7 @@ export type MessageTemplateStatus =
   | 'PENDING_DELETION';
 
 export type TemplateButton =
-  | { type: 'QUICK_REPLY'; text: string }
+  | { type: 'QUICK_REPLY'; text: string; payload?: string }
   | { type: 'URL'; text: string; url: string; example?: string }
   | { type: 'PHONE_NUMBER'; text: string; phone_number: string }
   | { type: 'COPY_CODE'; text: string; example: string };
