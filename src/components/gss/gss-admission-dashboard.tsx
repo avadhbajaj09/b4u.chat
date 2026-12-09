@@ -80,6 +80,14 @@ interface GssDashboardResponse {
   mediaAssets: Array<Record<string, unknown>>;
   tasks: Array<Record<string, unknown>>;
   campaigns: Array<Record<string, unknown>>;
+  templates?: Array<{
+    id: string;
+    name: string;
+    status: string;
+    meta_template_id: string | null;
+    submission_error: string | null;
+    rejection_reason: string | null;
+  }>;
 }
 
 const SIM_QUICK_TRIGGERS = [
@@ -168,11 +176,15 @@ export function GssAdmissionDashboard() {
         toast.error(json.error ?? 'Provisioning aborted by verification guard');
         return;
       }
-      toast.success(
-        submitTemplateToMeta
-          ? `Provisioned & template status: ${json.templateStatus}`
-          : 'GSS workspace provisioned safely in draft mode',
-      );
+      if (json.templateSubmissionError) {
+        toast.error(`Template submit error: ${json.templateSubmissionError}`);
+      } else {
+        toast.success(
+          submitTemplateToMeta
+            ? `Provisioned & template status: ${json.templateStatus}${json.templateFallbackUsed ? ' (2-button fallback)' : ''}`
+            : 'GSS workspace provisioned safely in draft mode',
+        );
+      }
       await load();
     } catch {
       toast.error('Provision request failed');
@@ -374,6 +386,25 @@ export function GssAdmissionDashboard() {
             </Link>
           )}
         </CardContent>
+        {data?.templates && data.templates.length > 0 && (
+          <CardContent className="border-t pt-3 text-xs space-y-1">
+            {data.templates.map((tpl) => (
+              <div key={tpl.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono">{tpl.name}</span>
+                <div className="flex items-center gap-2">
+                  <Badge variant={tpl.status === 'Approved' ? 'default' : 'secondary'}>
+                    {tpl.status}
+                  </Badge>
+                  {(tpl.submission_error || tpl.rejection_reason) && (
+                    <span className="text-amber-500">
+                      {tpl.submission_error ?? tpl.rejection_reason}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        )}
       </Card>
 
       {/* Primary KPI Grid */}

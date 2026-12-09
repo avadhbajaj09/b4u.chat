@@ -620,20 +620,54 @@ export async function provisionGssWorkspace(
         error?: string;
       };
       templateSubmissionError = errJson.error ?? 'Primary 4-button submit failed';
-      // Retry with compliant 2-button bilingual fallback ONLY if Meta rejected 4 quick replies
-      const fallbackRes = await submitAccountTemplate(
+
+      // Retry 4-button primary without emoji in TEXT header (Meta rejects emojis in TEXT headers)
+      const sanitizedPrimaryRes = await submitAccountTemplate(
         db,
         args.accountId,
         authCheck.userId,
-        GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK,
+        {
+          ...GSS_INITIAL_TEMPLATE_PRIMARY,
+          header_content: 'Sainik School Entrance Exam 2027',
+        },
       );
-      if (fallbackRes.ok) {
-        const json = (await fallbackRes.json()) as {
+      if (sanitizedPrimaryRes.ok) {
+        const json = (await sanitizedPrimaryRes.json()) as {
           template?: { id?: string; status?: string };
         };
         templateId = json.template?.id ?? null;
         templateStatus = json.template?.status ?? 'Pending';
-        templateFallbackUsed = true;
+        templateSubmissionError = null;
+      } else {
+        const errSanJson = (await sanitizedPrimaryRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        templateSubmissionError = errSanJson.error ?? templateSubmissionError;
+
+        // Retry with compliant 2-button bilingual fallback ONLY if Meta still rejects 4 quick replies
+        const fallbackRes = await submitAccountTemplate(
+          db,
+          args.accountId,
+          authCheck.userId,
+          {
+            ...GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK,
+            header_content: 'Sainik School Entrance Exam 2027',
+          },
+        );
+        if (fallbackRes.ok) {
+          const json = (await fallbackRes.json()) as {
+            template?: { id?: string; status?: string };
+          };
+          templateId = json.template?.id ?? null;
+          templateStatus = json.template?.status ?? 'Pending';
+          templateFallbackUsed = true;
+          templateSubmissionError = null;
+        } else {
+          const fbErrJson = (await fallbackRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          templateSubmissionError = fbErrJson.error ?? templateSubmissionError;
+        }
       }
     }
   } else {
@@ -1342,6 +1376,7 @@ export async function getGssDashboardSnapshot(
     { data: campaigns },
     { data: latencies },
     { data: suppressions },
+    { data: templateRows },
   ] = await Promise.all([
     db.from('gss_workspaces').select('*').eq('account_id', accountId).maybeSingle(),
     db.from('gss_exam_config').select('*').eq('account_id', accountId).maybeSingle(),
@@ -1369,6 +1404,14 @@ export async function getGssDashboardSnapshot(
       .from('gss_opt_out_suppressions')
       .select('id', { count: 'exact', head: true })
       .eq('account_id', accountId),
+    db
+      .from('message_templates')
+      .select('id, name, status, meta_template_id, submission_error, rejection_reason')
+      .eq('account_id', accountId)
+      .in('name', [
+        GSS_INITIAL_TEMPLATE_NAME,
+        GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK.name,
+      ]),
   ]);
 
   const rows = (states ?? []) as Array<Record<string, unknown>>;
@@ -1460,5 +1503,6 @@ export async function getGssDashboardSnapshot(
     mediaAssets: mediaAssets ?? [],
     tasks: tasks ?? [],
     campaigns: campaigns ?? [],
+    templates: templateRows ?? [],
   };
 }
