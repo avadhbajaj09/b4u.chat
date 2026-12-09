@@ -49,9 +49,20 @@ export async function loadAccountMetaCredentials(
   if (configErr || !config) {
     throw new Error('WhatsApp not configured for this account')
   }
+  let accessToken: string
+  try {
+    accessToken = decrypt(config.access_token)
+  } catch (err) {
+    if (process.env.META_SYSTEM_USER_TOKEN) {
+      console.warn('[flows/meta-send] Token decryption failed, falling back to META_SYSTEM_USER_TOKEN')
+      accessToken = process.env.META_SYSTEM_USER_TOKEN.trim()
+    } else {
+      throw err
+    }
+  }
   return {
     phoneNumberId: config.phone_number_id,
-    accessToken: decrypt(config.access_token),
+    accessToken,
   }
 }
 
