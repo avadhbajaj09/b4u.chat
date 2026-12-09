@@ -5,6 +5,7 @@ import { ArrowRight, Check } from 'lucide-react';
 import { PublicShell } from '@/components/public/public-shell';
 import { WhatsAppSearchWidget } from '@/components/home/whatsapp-search-widget';
 import { AiSuiteSection } from '@/components/home/ai-suite-section';
+import { PricingPlansSection } from '@/components/public/pricing-plans';
 import { TutorialsAndFaqs } from '@/components/home/tutorials-and-faqs';
 import { QuickSignupSection } from '@/components/home/quick-signup-section';
 
@@ -339,7 +340,7 @@ export default function LandingPage() {
               <div>
                 <h3 className="font-display text-xl font-bold text-slate-900">WhatsApp Payments</h3>
                 <p className="mt-1.5 text-sm text-slate-600">
-                  Accept payments inside WhatsApp with payment links and gateway integrations (Stripe active for billing; Razorpay, PayU, and BillDesk on roadmap) for faster checkouts.
+                  Share payment instructions inside WhatsApp and collect payments using our two supported payment methods: Bank Transfer and UPI.
                 </p>
               </div>
               <div className="mt-5 overflow-hidden rounded-2xl bg-[#F5F3FF] p-3">
@@ -359,16 +360,19 @@ export default function LandingPage() {
       {/* ── AI Suite: Meet Your AI Team for WhatsApp Marketing ────────── */}
       <AiSuiteSection />
 
-      {/* ── Start with a 7-day free trial / Go live in 3 steps ─────────── */}
-      <section className="pb-20">
+      {/* ── Pricing: 14 Days Free, 6 Months ($80) & 1 Year ($120) ──────── */}
+      <PricingPlansSection showHeader id="pricing" />
+
+      {/* ── Start with a 14-day free trial / Go live in 3 steps ────────── */}
+      <section className="py-20">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
           <div className="grid gap-10 rounded-3xl border border-slate-200 bg-slate-50/70 p-8 sm:p-12 lg:grid-cols-12 lg:items-center">
             <div className="lg:col-span-5">
               <h2 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
-                Start with a 7-day free trial of Pro.
+                Start with a 14-day free trial.
               </h2>
               <p className="mt-2 text-sm text-slate-600">
-                No credit card. Get your WhatsApp Business API live in minutes.
+                No credit card required. Try B4U.chat free for 14 days — then $80 USD for 6 months or $120 USD for 1 year via Bank Transfer or UPI.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link

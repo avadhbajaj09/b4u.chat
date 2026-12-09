@@ -44,7 +44,7 @@ export function QuickSignupSection() {
           <div className="lg:col-span-6">
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <span className="size-2 rounded-full bg-emerald-500" />
-              7-Day Free Trial
+              14-Day Free Trial
             </span>
 
             <h2 className="mt-5 font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-5xl sm:leading-[1.08]">
@@ -90,7 +90,7 @@ export function QuickSignupSection() {
                   Create your FREE B4U.chat account
                 </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Takes 2 minutes. No credit card needed.
+                  14 days free. No credit card needed.
                 </p>
               </div>
 
