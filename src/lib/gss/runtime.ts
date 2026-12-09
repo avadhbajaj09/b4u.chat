@@ -593,7 +593,13 @@ export async function provisionGssWorkspace(
     ])
     .maybeSingle();
 
-  if (existingTpl?.id) {
+  if (
+    existingTpl?.id &&
+    !(
+      args.submitTemplateToMeta &&
+      (existingTpl.status === 'Draft' || existingTpl.status === 'Rejected')
+    )
+  ) {
     templateId = existingTpl.id;
     templateStatus = existingTpl.status ?? 'Draft';
   } else if (args.submitTemplateToMeta) {
