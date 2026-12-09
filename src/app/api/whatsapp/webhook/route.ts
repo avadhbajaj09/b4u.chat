@@ -29,6 +29,7 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { recordDelivery } from '@/lib/woocommerce/cloud'
 import { syncInboundReply, syncDeliveryFailure } from '@/lib/google/sync'
+import { dispatchGurujiTravelInbound } from '@/lib/guruji-travel/runtime'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -83,9 +84,10 @@ interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type: 'button_reply' | 'list_reply' | 'nfm_reply'
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
+    nfm_reply?: { response_json?: string; body?: string; name?: string }
   }
   /**
    * Set when the customer taps a QUICK_REPLY button on a *template*
@@ -390,7 +392,17 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const config = configRows[0]
 
-      const decryptedAccessToken = decrypt(config.access_token)
+      let decryptedAccessToken = ''
+      try {
+        decryptedAccessToken = decrypt(config.access_token)
+      } catch (err) {
+        if (process.env.META_SYSTEM_USER_TOKEN) {
+          console.warn('[webhook] Token decryption failed, falling back to META_SYSTEM_USER_TOKEN')
+          decryptedAccessToken = process.env.META_SYSTEM_USER_TOKEN.trim()
+        } else {
+          throw err
+        }
+      }
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
@@ -1074,8 +1086,29 @@ async function processMessage(
   // trigger installed in migration 003).
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
+  // Isolated Guruji Travel autonomous assistant (runs ONLY for accounts with an
+  // enabled `travel_workspaces` record — e.g. avadhbajaj02@gmail.com / +917282316090).
+  // All other tenants exit in one fast lookup with handled = false.
+  let travelHandled = false
+  try {
+    const travelOutcome = await dispatchGurujiTravelInbound({
+      accountId,
+      userId: configOwnerUserId,
+      contactId: contactRecord.id,
+      conversationId: conversation.id,
+      inboundMessageId: message.id,
+      messageType: message.type,
+      contentText: interactiveReplyId || contentText || message.text?.body || '',
+      mediaId: message.audio?.id,
+      accessToken,
+    })
+    travelHandled = travelOutcome.handled
+  } catch (err) {
+    console.error('[guruji-travel] inbound dispatch failed:', err)
+  }
+
   // Keep automated sends paused until the production sender and inbox are verified.
-  if (process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
+  if (!travelHandled && process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
     // ============================================================
     // Flow runner dispatch.
     //
@@ -1383,6 +1416,14 @@ async function parseMessageContent(
           ...empty,
           contentText: reply.title || reply.id,
           interactiveReplyId: reply.id,
+        }
+      }
+      if (message.interactive?.nfm_reply?.response_json) {
+        const rawJson = message.interactive.nfm_reply.response_json
+        return {
+          ...empty,
+          contentText: `[Flow submission] ${rawJson}`,
+          interactiveReplyId: rawJson,
         }
       }
       return { ...empty, contentText: '[Interactive reply]' }

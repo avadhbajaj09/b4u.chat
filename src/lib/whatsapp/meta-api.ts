@@ -1133,6 +1133,96 @@ export async function sendInteractiveList(
   return { messageId: data.messages[0].id }
 }
 
+export interface SendInteractiveFlowArgs {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  bodyText: string
+  flowId: string
+  flowCta: string
+  flowToken?: string
+  screen?: string
+  initialData?: Record<string, unknown>
+  headerText?: string
+  footerText?: string
+  mode?: 'draft' | 'published'
+  contextMessageId?: string
+}
+
+/**
+ * Send a native Meta WhatsApp Flow interactive message (`interactive.type = "flow"`).
+ */
+export async function sendInteractiveFlow(
+  args: SendInteractiveFlowArgs
+): Promise<MetaSendResult> {
+  const {
+    phoneNumberId,
+    accessToken,
+    to,
+    bodyText,
+    flowId,
+    flowCta,
+    flowToken,
+    screen,
+    initialData,
+    headerText,
+    footerText,
+    mode = 'published',
+    contextMessageId,
+  } = args
+  validateInteractiveBody(bodyText)
+  validateInteractiveHeaderFooter(headerText, footerText)
+
+  const interactive: Record<string, unknown> = {
+    type: 'flow',
+    body: { text: bodyText },
+    action: {
+      name: 'flow',
+      parameters: {
+        flow_message_version: '3',
+        flow_token: flowToken || `flow_${Date.now()}`,
+        flow_id: flowId,
+        flow_cta: flowCta.slice(0, 20),
+        flow_action: 'navigate',
+        mode,
+        ...(screen
+          ? {
+              flow_action_payload: {
+                screen,
+                ...(initialData ? { data: initialData } : {}),
+              },
+            }
+          : {}),
+      },
+    },
+  }
+  if (headerText) interactive.header = { type: 'text', text: headerText }
+  if (footerText) interactive.footer = { text: footerText }
+
+  const body: Record<string, unknown> = {
+    messaging_product: 'whatsapp',
+    ...recipientFields(to),
+    type: 'interactive',
+    interactive,
+  }
+  if (contextMessageId) body.context = { message_id: contextMessageId }
+
+  const url = `${META_API_BASE}/${phoneNumberId}/messages`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
 function validateInteractiveBody(bodyText: string): void {
   if (!bodyText) throw new Error('Interactive message requires bodyText.')
   if (bodyText.length > INTERACTIVE_LIMITS.bodyMaxLength) {

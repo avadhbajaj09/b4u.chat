@@ -19,6 +19,7 @@ import {
   LogOut,
   Megaphone,
   MessageSquare,
+  Plane,
   Plug,
   Settings,
   Shield,
@@ -142,6 +143,15 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     !profileLoading &&
     !!account?.name &&
     account.name !== profile?.full_name;
+  const isGurujiWorkspace =
+    profile?.email?.toLowerCase() === "avadhbajaj02@gmail.com" ||
+    account?.name?.toLowerCase().includes("guruji");
+  const visibleNavItems = isGurujiWorkspace
+    ? [
+        ...navItems,
+        { href: "/travel", label: "Guruji Travel", icon: Plane, chip: "AI" },
+      ]
+    : navItems;
 
   // Close the drawer when route changes — users opened it to navigate,
   // so once they pick a destination the drawer should get out of the way.
@@ -207,7 +217,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         {/* Main navigation */}
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive =
                 pathname === item.href ||
                 (item.href !== "/dashboard" &&
