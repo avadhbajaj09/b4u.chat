@@ -686,3 +686,30 @@ export function parseNativeEnquiryFlowSubmission(args: {
     },
   };
 }
+
+/**
+ * In-chat interactive list fallback when the native Meta WhatsApp Flow ID
+ * is not yet created/published on the WABA. Ensures "Quick Travel Enquiry"
+ * always delivers an interactive selection instead of a dead-end text reply.
+ */
+export function buildQuickEnquiryInteractiveList(language: TravelLanguage) {
+  const buttonLabel =
+    language === 'hi' ? 'सेवा चुनें' : language === 'pa' ? 'ਸੇਵਾ ਚੁਣੋ' : 'Select Service';
+  return {
+    buttonLabel,
+    sections: [
+      {
+        title: 'Quick Travel Enquiry',
+        rows: [
+          { id: 'gt_flow_svc:flight_ticket', title: 'Flight Enquiry', description: 'Canada, India & worldwide flights' },
+          { id: 'gt_flow_svc:holiday_package', title: 'Holiday Package', description: 'Vacations & customized tours' },
+          { id: 'gt_flow_svc:india_travel', title: 'India Travel', description: 'Punjab, Delhi & India itineraries' },
+          { id: 'gt_flow_svc:hotel_enquiry', title: 'Hotel Enquiry', description: 'Worldwide hotel stays' },
+          { id: 'gt_flow_svc:visa_assistance', title: 'Visa Assistance', description: 'Visitor, Super Visa & e-Visa' },
+          { id: 'gt_flow_svc:existing_booking_support', title: 'Existing Booking', description: 'Changes, refunds or support' },
+          { id: 'gt_flow_svc:general_travel_enquiry', title: 'General Enquiry', description: 'Other travel requests' },
+        ],
+      },
+    ],
+  };
+}

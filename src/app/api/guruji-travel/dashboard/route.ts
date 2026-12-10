@@ -3,6 +3,14 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { getTravelDashboardSnapshot } from '@/lib/guruji-travel/runtime';
 import { TRAVEL_SERVICE_CATALOG } from '@/lib/guruji-travel/catalog';
+import { buildGurujiEnquiryFlowJson } from '@/lib/guruji-travel/meta-flows';
+import { decrypt } from '@/lib/whatsapp/encryption';
+import {
+  createWabaFlow,
+  listWabaFlows,
+  publishWabaFlow,
+  uploadWabaFlowJson,
+} from '@/lib/whatsapp/meta-api';
 import type {
   TravelLeadLifecycle,
   TravelOwnerNotificationSettings,
@@ -74,6 +82,10 @@ export async function PATCH(request: Request) {
           defaultService: string;
           defaultIntent: string;
           defaultRoute?: string;
+        };
+        provisionEnquiryFlow?: {
+          language?: 'en' | 'hi' | 'pa';
+          publish?: boolean;
         };
       }
     | null;
@@ -169,6 +181,91 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: true });
   }
 
+  // 2b) Provision & publish native WhatsApp Enquiry Flow directly onto connected Meta WABA
+  if (body.provisionEnquiryFlow) {
+    const { data: waCfg } = await db
+      .from('whatsapp_config')
+      .select('waba_id, access_token')
+      .eq('account_id', ctx.accountId)
+      .maybeSingle();
+
+    if (!waCfg?.waba_id || !waCfg?.access_token) {
+      return NextResponse.json(
+        { error: 'Connect your WhatsApp Business Account first before creating a Meta Flow.' },
+        { status: 400 },
+      );
+    }
+
+    let accessToken = '';
+    try {
+      accessToken =
+        waCfg.access_token === '__ENV__' && process.env.META_SYSTEM_USER_TOKEN
+          ? process.env.META_SYSTEM_USER_TOKEN.trim()
+          : decrypt(String(waCfg.access_token));
+    } catch {
+      accessToken = process.env.META_SYSTEM_USER_TOKEN?.trim() || '';
+    }
+    if (!accessToken) {
+      return NextResponse.json({ error: 'Meta access token could not be decrypted.' }, { status: 400 });
+    }
+
+    const flowLang = body.provisionEnquiryFlow.language ?? 'en';
+    const flowName = `Guruji Travel Quick Enquiry (${flowLang.toUpperCase()})`;
+    const flowJson = buildGurujiEnquiryFlowJson(flowLang) as Record<string, unknown>;
+
+    try {
+      const existingFlows = await listWabaFlows({
+        wabaId: String(waCfg.waba_id),
+        accessToken,
+      }).catch(() => []);
+      const existing = existingFlows.find((f) => f.name === flowName);
+      const flowId = existing?.id ?? (
+        await createWabaFlow({
+          wabaId: String(waCfg.waba_id),
+          accessToken,
+          name: flowName,
+          categories: ['LEAD_GENERATION'],
+        })
+      ).id;
+
+      const uploadRes = await uploadWabaFlowJson({
+        flowId,
+        accessToken,
+        flowJson,
+      });
+
+      let flowMode: 'draft' | 'published' = existing?.status === 'PUBLISHED' ? 'published' : 'draft';
+      if (body.provisionEnquiryFlow.publish !== false && flowMode !== 'published') {
+        await publishWabaFlow({ flowId, accessToken });
+        flowMode = 'published';
+      }
+
+      await db
+        .from('travel_settings')
+        .upsert(
+          {
+            account_id: ctx.accountId,
+            enquiry_flow_id: flowId,
+            enquiry_flow_mode: flowMode,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'account_id' },
+        );
+
+      return NextResponse.json({
+        ok: true,
+        flowId,
+        flowMode,
+        validationErrors: uploadRes.validationErrors ?? [],
+      });
+    } catch (err) {
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : 'Failed provisioning Meta WhatsApp Flow' },
+        { status: 502 },
+      );
+    }
+  }
+
   // 3) Update owner notification + STT settings
   if (body.ownerSettings) {
     const s = body.ownerSettings;
@@ -198,6 +295,8 @@ export async function PATCH(request: Request) {
           ...(s.sttProvider !== undefined ? { stt_provider: s.sttProvider } : {}),
           ...(s.sttModel !== undefined ? { stt_model: s.sttModel } : {}),
           ...(s.aiModel !== undefined ? { ai_model: s.aiModel } : {}),
+          ...(s.enquiryFlowId !== undefined ? { enquiry_flow_id: s.enquiryFlowId?.trim() || null } : {}),
+          ...(s.enquiryFlowMode !== undefined ? { enquiry_flow_mode: s.enquiryFlowMode } : {}),
           updated_at: new Date().toISOString(),
         },
         { onConflict: 'account_id' },

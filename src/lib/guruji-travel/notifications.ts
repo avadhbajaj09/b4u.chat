@@ -110,6 +110,8 @@ export async function loadTravelOwnerSettings(
       aiModel: String(data.ai_model ?? 'sarvam-105b'),
       privacyNoticeEnabled: data.privacy_notice_enabled !== false,
       maxAudioRetentionHours: Number(data.max_audio_retention_hours ?? 24),
+      enquiryFlowId: (data.enquiry_flow_id as string | null) ?? null,
+      enquiryFlowMode: data.enquiry_flow_mode === 'draft' ? 'draft' : 'published',
     };
   } catch {
     return null;

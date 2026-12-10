@@ -158,6 +158,8 @@ export interface TravelOwnerNotificationSettings {
   aiModel: string;
   privacyNoticeEnabled: boolean;
   maxAudioRetentionHours: number;
+  enquiryFlowId?: string | null;
+  enquiryFlowMode?: 'draft' | 'published';
 }
 
 export interface MultiCitySegment {

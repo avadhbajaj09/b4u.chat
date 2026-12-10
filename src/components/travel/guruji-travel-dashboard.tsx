@@ -146,7 +146,9 @@ export function GurujiTravelDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [ownerPhoneInput, setOwnerPhoneInput] = useState('');
   const [ownerNameInput, setOwnerNameInput] = useState('');
+  const [enquiryFlowIdInput, setEnquiryFlowIdInput] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
+  const [creatingFlow, setCreatingFlow] = useState(false);
 
   const applyDashboardPayload = useCallback((json: DashboardApiPayload | null) => {
     if (!json) return;
@@ -154,6 +156,7 @@ export function GurujiTravelDashboard() {
     if (json.settings) {
       setOwnerPhoneInput(json.settings.ownerWhatsappNumber || '');
       setOwnerNameInput(json.settings.ownerName || 'Guruji Travel Owner');
+      setEnquiryFlowIdInput(json.settings.enquiryFlowId || '');
     }
   }, []);
 
@@ -217,6 +220,7 @@ export function GurujiTravelDashboard() {
           ownerSettings: {
             ownerName: ownerNameInput,
             ownerWhatsappNumber: ownerPhoneInput,
+            enquiryFlowId: enquiryFlowIdInput,
             sttProvider: 'sarvam',
             sttModel: 'saaras:v4',
             aiModel: 'sarvam-105b',
@@ -232,6 +236,28 @@ export function GurujiTravelDashboard() {
       await loadDashboard();
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function handleProvisionMetaFlow() {
+    setCreatingFlow(true);
+    try {
+      const res = await fetch('/api/guruji-travel/dashboard', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provisionEnquiryFlow: { language: 'en', publish: true },
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Could not create Meta WhatsApp Flow');
+        return;
+      }
+      toast.success(`Meta WhatsApp Enquiry Form ready (Flow ID: ${json.flowId})`);
+      await loadDashboard();
+    } finally {
+      setCreatingFlow(false);
     }
   }
 
@@ -655,13 +681,31 @@ export function GurujiTravelDashboard() {
                 placeholder="e.g. 17802632221 or 9198XXXXXXXX"
               />
             </div>
-            <Button
-              size="sm"
-              disabled={!workspace || savingSettings}
-              onClick={() => void saveOwnerNotificationSettings()}
-            >
-              {savingSettings ? 'Saving…' : 'Save Owner Settings'}
-            </Button>
+            <div className="space-y-1">
+              <label className="font-medium">Meta WhatsApp Enquiry Flow ID (Quick Travel Enquiry Form)</label>
+              <Input
+                value={enquiryFlowIdInput}
+                onChange={(e) => setEnquiryFlowIdInput(e.target.value)}
+                placeholder="Auto-filled when you click Create & Publish below"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={!workspace || savingSettings}
+                onClick={() => void saveOwnerNotificationSettings()}
+              >
+                {savingSettings ? 'Saving…' : 'Save Owner Settings'}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!workspace || creatingFlow}
+                onClick={() => void handleProvisionMetaFlow()}
+              >
+                {creatingFlow ? 'Creating Form on Meta…' : 'Create & Publish Form on Meta'}
+              </Button>
+            </div>
 
             <div className="border-t border-border pt-3 space-y-2">
               <p className="flex items-center gap-1.5 font-semibold">

@@ -339,6 +339,36 @@ describe('Guruji Travel — Master Sales Automation Suite (31+ Scenarios)', () =
     expect(classifyLeadPriority({ text: 'Hi, what services do you offer?', intent: 'general_enquiry' })).toBe('GENERAL');
   });
 
+  it('30b. Quick Travel Enquiry returns interactive service fallback list and handles gt_flow_svc selections concisely', async () => {
+    const ws = makeSalesWorkspace();
+    const session = createInitialTravelSession({
+      accountId: ws.accountId,
+      contactId: 'c30b',
+      conversationId: 'conv30b',
+    });
+
+    const quick = await processGurujiSalesLeadTurn({
+      workspace: ws,
+      session,
+      inboundText: 'gt_entry_enquiry',
+      useAiFallback: false,
+    });
+    expect(quick.triggerEnquiryFlow).toBe(true);
+    expect(quick.interactiveList?.sections[0]?.rows).toHaveLength(7);
+    expect(quick.interactiveList?.sections[0]?.rows[0]?.id).toBe('gt_flow_svc:flight_ticket');
+
+    const picked = await processGurujiSalesLeadTurn({
+      workspace: ws,
+      session: quick.state,
+      inboundText: 'gt_flow_svc:flight_ticket',
+      useAiFallback: false,
+    });
+    expect(picked.handled).toBe(true);
+    expect(picked.requirement?.intent).toBe('flight_ticket_selected');
+    expect((picked.replyText ?? '').toLowerCase()).not.toContain('passengers');
+    expect((picked.replyText ?? '').toLowerCase()).not.toContain('budget');
+  });
+
   it('31. Meets deterministic performance targets (p50/p95/p99 well under 50ms locally)', async () => {
     const ws = makeSalesWorkspace();
     const samples: number[] = [];

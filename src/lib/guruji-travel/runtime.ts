@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   engineSendInteractiveButtons,
+  engineSendInteractiveFlow,
   engineSendInteractiveList,
   engineSendText,
 } from '@/lib/flows/meta-send';
@@ -438,6 +439,16 @@ export async function dispatchGurujiTravelInbound(args: {
   // Phase 1 Primary Mode: Superfast Hybrid Lead Capture + Qualification + Owner Notification
   let replyText: string | undefined;
   let interactiveButtons: Array<{ id: string; title: string }> | undefined;
+  let interactiveList:
+    | {
+        buttonLabel: string;
+        sections: Array<{
+          title: string;
+          rows: Array<{ id: string; title: string; description?: string }>;
+        }>;
+      }
+    | undefined;
+  let triggerEnquiryFlow = false;
   let actionableLead = false;
   let shouldNotifyOwner = false;
   let lifecycleStage: TravelLeadLifecycle = session.lifecycleStage ?? 'NEW_CONVERSATION';
@@ -525,6 +536,8 @@ export async function dispatchGurujiTravelInbound(args: {
 
     replyText = outcome.replyText;
     interactiveButtons = outcome.interactiveButtons;
+    interactiveList = outcome.interactiveList;
+    triggerEnquiryFlow = Boolean(outcome.triggerEnquiryFlow);
     actionableLead = outcome.actionableLead;
     shouldNotifyOwner = outcome.shouldNotifyOwner;
     lifecycleStage = outcome.lifecycleStage;
@@ -656,9 +669,45 @@ export async function dispatchGurujiTravelInbound(args: {
     });
   }
 
-  // Send customer acknowledgement / welcome via existing Meta senders
+  // Send customer acknowledgement / welcome / native Flow via existing Meta senders
   try {
-    if (interactiveButtons && replyText) {
+    let flowDispatched = false;
+    if (triggerEnquiryFlow && settings?.enquiryFlowId && replyText) {
+      try {
+        await engineSendInteractiveFlow({
+          accountId: args.accountId,
+          userId: args.userId,
+          conversationId: args.conversationId,
+          contactId: args.contactId,
+          bodyText: replyText,
+          flowId: settings.enquiryFlowId,
+          flowCta:
+            nextState.language === 'hi'
+              ? 'फॉर्म खोलें'
+              : nextState.language === 'pa'
+                ? 'ਫਾਰਮ ਖੋਲ੍ਹੋ'
+                : 'Open Enquiry Form',
+          flowToken: `gt_${args.conversationId}_${Date.now()}`,
+          screen: 'QUICK_ENQUIRY',
+          mode: settings.enquiryFlowMode ?? 'published',
+        });
+        flowDispatched = true;
+      } catch (flowErr) {
+        console.warn('[guruji-travel] Native Flow send fell back to Interactive List:', flowErr);
+      }
+    }
+
+    if (!flowDispatched && interactiveList && replyText) {
+      await engineSendInteractiveList({
+        accountId: args.accountId,
+        userId: args.userId,
+        conversationId: args.conversationId,
+        contactId: args.contactId,
+        bodyText: replyText,
+        buttonLabel: interactiveList.buttonLabel,
+        sections: interactiveList.sections,
+      });
+    } else if (!flowDispatched && interactiveButtons && replyText) {
       await engineSendInteractiveButtons({
         accountId: args.accountId,
         userId: args.userId,
@@ -667,7 +716,7 @@ export async function dispatchGurujiTravelInbound(args: {
         bodyText: replyText,
         buttons: interactiveButtons,
       });
-    } else if (replyText) {
+    } else if (!flowDispatched && replyText) {
       await engineSendText({
         accountId: args.accountId,
         userId: args.userId,

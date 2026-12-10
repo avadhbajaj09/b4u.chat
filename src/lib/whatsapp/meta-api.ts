@@ -1373,6 +1373,101 @@ export async function sendInteractiveFlow(
   return { messageId: data.messages[0].id }
 }
 
+/**
+ * List, create, upload Flow JSON assets, and publish native Meta WhatsApp Flows.
+ */
+export async function listWabaFlows(args: {
+  wabaId: string
+  accessToken: string
+}): Promise<Array<{ id: string; name: string; status: string }>> {
+  const response = await fetch(`${META_API_BASE}/${args.wabaId}/flows`, {
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const json = (await response.json()) as {
+    data?: Array<{ id?: string; name?: string; status?: string }>
+  }
+  return (json.data ?? [])
+    .filter((f) => Boolean(f.id))
+    .map((f) => ({
+      id: String(f.id),
+      name: String(f.name ?? ''),
+      status: String(f.status ?? 'DRAFT'),
+    }))
+}
+
+export async function createWabaFlow(args: {
+  wabaId: string
+  accessToken: string
+  name: string
+  categories?: string[]
+}): Promise<{ id: string }> {
+  const response = await fetch(`${META_API_BASE}/${args.wabaId}/flows`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${args.accessToken}`,
+    },
+    body: JSON.stringify({
+      name: args.name,
+      categories: args.categories ?? ['LEAD_GENERATION'],
+    }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { id: string }
+  return { id: data.id }
+}
+
+export async function uploadWabaFlowJson(args: {
+  flowId: string
+  accessToken: string
+  flowJson: Record<string, unknown>
+}): Promise<{ success: boolean; validationErrors?: unknown[] }> {
+  const form = new FormData()
+  form.append('name', 'flow.json')
+  form.append('asset_type', 'FLOW_JSON')
+  form.append(
+    'file',
+    new Blob([JSON.stringify(args.flowJson)], { type: 'application/json' }),
+    'flow.json',
+  )
+  const response = await fetch(`${META_API_BASE}/${args.flowId}/assets`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+    body: form,
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    success?: boolean
+    validation_errors?: unknown[]
+  }
+  return {
+    success: Boolean(data.success),
+    validationErrors: data.validation_errors,
+  }
+}
+
+export async function publishWabaFlow(args: {
+  flowId: string
+  accessToken: string
+}): Promise<{ success: boolean }> {
+  const response = await fetch(`${META_API_BASE}/${args.flowId}/publish`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { success?: boolean }
+  return { success: Boolean(data.success) }
+}
+
 function validateInteractiveBody(bodyText: string): void {
   if (!bodyText) throw new Error('Interactive message requires bodyText.')
   if (bodyText.length > INTERACTIVE_LIMITS.bodyMaxLength) {

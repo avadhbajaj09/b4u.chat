@@ -57,9 +57,15 @@ CREATE TABLE IF NOT EXISTS public.travel_settings (
   ai_model TEXT NOT NULL DEFAULT 'sarvam-105b',
   privacy_notice_enabled BOOLEAN NOT NULL DEFAULT TRUE,
   max_audio_retention_hours INTEGER NOT NULL DEFAULT 24,
+  enquiry_flow_id TEXT,
+  enquiry_flow_mode TEXT NOT NULL DEFAULT 'published',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.travel_settings
+  ADD COLUMN IF NOT EXISTS enquiry_flow_id TEXT,
+  ADD COLUMN IF NOT EXISTS enquiry_flow_mode TEXT NOT NULL DEFAULT 'published';
 
 -- 3) Verified & provisional editable travel service registry per tenant
 CREATE TABLE IF NOT EXISTS public.travel_service_registry (

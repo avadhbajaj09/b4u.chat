@@ -1,5 +1,6 @@
 import {
   sendInteractiveButtons,
+  sendInteractiveFlow,
   sendInteractiveList,
   sendMediaMessage,
   sendTextMessage,
@@ -487,6 +488,103 @@ async function sendInteractiveViaMeta(
       updated_at: new Date().toISOString(),
     })
     .eq('id', input.conversationId)
+
+  return { whatsapp_message_id: waMessageId }
+}
+
+export async function engineSendInteractiveFlow(args: {
+  accountId: string
+  userId: string
+  conversationId: string
+  contactId: string
+  bodyText: string
+  flowId: string
+  flowCta: string
+  flowToken?: string
+  screen?: string
+  initialData?: Record<string, unknown>
+  mode?: 'draft' | 'published'
+  headerText?: string
+  footerText?: string
+}): Promise<{ whatsapp_message_id: string }> {
+  const db = supabaseAdmin()
+
+  const { data: contact, error: contactErr } = await db
+    .from('contacts')
+    .select('id, phone, wa_user_id')
+    .eq('id', args.contactId)
+    .eq('account_id', args.accountId)
+    .maybeSingle()
+  if (contactErr || !contact) {
+    throw new Error('contact not found for this account')
+  }
+
+  const sendTarget = resolveContactSendTarget(contact)
+  if (!sendTarget) {
+    throw new Error(
+      `contact has no usable WhatsApp address (phone: ${contact.phone || 'none'})`,
+    )
+  }
+  const sanitized = sendTarget.target
+
+  const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(
+    db,
+    args.accountId,
+  )
+
+  const variants = sendTarget.isPhone ? phoneVariants(sanitized) : [sanitized]
+  let workingPhone = sanitized
+  let waMessageId = ''
+  let lastError: unknown = null
+  for (const v of variants) {
+    try {
+      const r = await sendInteractiveFlow({
+        phoneNumberId,
+        accessToken,
+        to: v,
+        bodyText: args.bodyText,
+        flowId: args.flowId,
+        flowCta: args.flowCta,
+        flowToken: args.flowToken,
+        screen: args.screen,
+        initialData: args.initialData,
+        mode: args.mode ?? 'published',
+        headerText: args.headerText,
+        footerText: args.footerText,
+      })
+      waMessageId = r.messageId
+      workingPhone = v
+      lastError = null
+      break
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!isRecipientNotAllowedError(msg)) throw err
+      lastError = err
+    }
+  }
+  if (lastError) throw lastError
+
+  if (sendTarget.isPhone && workingPhone !== sanitized) {
+    await db.from('contacts').update({ phone: workingPhone }).eq('id', contact.id)
+  }
+
+  await db.from('messages').insert({
+    conversation_id: args.conversationId,
+    sender_type: 'bot',
+    content_type: 'interactive',
+    content_text: `${args.bodyText} [${args.flowCta}]`,
+    message_id: waMessageId,
+    status: 'sent',
+  })
+
+  await db
+    .from('conversations')
+    .update({
+      last_message_text: args.bodyText,
+      last_message_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', args.conversationId)
 
   return { whatsapp_message_id: waMessageId }
 }

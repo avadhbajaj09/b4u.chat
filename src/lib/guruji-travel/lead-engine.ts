@@ -13,6 +13,9 @@ import {
   tTravel,
 } from './i18n';
 import {
+  buildQuickEnquiryInteractiveList,
+} from './meta-flows';
+import {
   buildComplianceResponseIfRestrictedQuestion,
   containsSensitiveCardDetails,
 } from './security';
@@ -482,6 +485,7 @@ export interface GurujiSalesTurnOutcome {
   handled: boolean;
   replyText?: string;
   interactiveButtons?: Array<{ id: string; title: string }>;
+  interactiveList?: ReturnType<typeof buildQuickEnquiryInteractiveList>;
   triggerEnquiryFlow?: boolean;
   actionableLead: boolean;
   shouldNotifyOwner: boolean;
@@ -714,12 +718,13 @@ export async function processGurujiSalesLeadTurn(args: {
     };
   }
 
-  // 4) Entry buttons from Instant Welcome
+  // 4) Entry buttons from Instant Welcome & interactive service quick-pick
   if (lower === 'gt_entry_enquiry') {
     state.language = detectTravelLanguage(cleanText, state.language);
     return {
       handled: true,
       replyText: 'Please complete this quick enquiry form (all travel detail fields are optional):',
+      interactiveList: buildQuickEnquiryInteractiveList(state.language),
       triggerEnquiryFlow: true,
       actionableLead: false,
       shouldNotifyOwner: false,
@@ -739,6 +744,42 @@ export async function processGurujiSalesLeadTurn(args: {
         existing_booking_reference: null,
         requires_owner_action: false,
         confidence: 1,
+      },
+      sourceLabel: routeInfo.sourceLabel,
+      state,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+
+  if (lower.startsWith('gt_flow_svc:')) {
+    const selectedService = lower.slice('gt_flow_svc:'.length) || 'general_travel_enquiry';
+    state.slots.notes = selectedService;
+    return {
+      handled: true,
+      replyText:
+        state.language === 'hi'
+          ? 'कृपया अपना रूट / गंतव्य और संभावित महीना या विवरण भेजें (या वॉइस नोट भेजें):'
+          : state.language === 'pa'
+            ? 'ਕਿਰਪਾ ਕਰਕੇ ਆਪਣਾ ਰੂਟ / ਮੰਜ਼ਿਲ ਅਤੇ ਅੰਦਾਜ਼ਨ ਮਹੀਨਾ ਜਾਂ ਵੇਰਵਾ ਭੇਜੋ (ਜਾਂ ਵੌਇਸ ਨੋਟ ਭੇਜੋ):'
+            : 'Please share your route or destination and approximate timing (typing or voice note):',
+      actionableLead: false,
+      shouldNotifyOwner: false,
+      lifecycleStage: state.lifecycleStage ?? 'REQUIREMENT_RECEIVED',
+      priority: 'NORMAL',
+      requirement: {
+        intent: `${selectedService}_selected`,
+        service: selectedService,
+        origin: null,
+        destination: null,
+        travel_period: null,
+        travel_date: null,
+        urgency: 'normal',
+        customer_requirement: `Selected ${selectedService.replace(/_/g, ' ')}`,
+        additional_information: null,
+        language: state.language,
+        existing_booking_reference: null,
+        requires_owner_action: false,
+        confidence: 0.9,
       },
       sourceLabel: routeInfo.sourceLabel,
       state,
