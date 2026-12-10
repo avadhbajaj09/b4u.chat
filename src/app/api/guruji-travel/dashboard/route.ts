@@ -3,7 +3,11 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import { getTravelDashboardSnapshot } from '@/lib/guruji-travel/runtime';
 import { TRAVEL_SERVICE_CATALOG } from '@/lib/guruji-travel/catalog';
-import type { TravelServiceId } from '@/lib/guruji-travel/types';
+import type {
+  TravelLeadLifecycle,
+  TravelOwnerNotificationSettings,
+  TravelServiceId,
+} from '@/lib/guruji-travel/types';
 
 /**
  * GET /api/guruji-travel/dashboard
@@ -28,7 +32,8 @@ export async function GET() {
 
 /**
  * PATCH /api/guruji-travel/dashboard
- * Toggle demoMode, voiceRepliesEnabled, or individual service module flags for this account.
+ * Update workspace flags, owner notification/STT settings, campaign routes,
+ * or execute owner lead actions (Pause/Resume AI, Mark Contacted, Save Note, Lifecycle).
  */
 export async function PATCH(request: Request) {
   let ctx: Awaited<ReturnType<typeof requireRole>>;
@@ -42,11 +47,33 @@ export async function PATCH(request: Request) {
     | {
         demoMode?: boolean;
         voiceRepliesEnabled?: boolean;
+        phase2QuotingEnabled?: boolean;
         serviceModuleToggle?: {
           serviceId: TravelServiceId;
           enabled?: boolean;
           demoEnabled?: boolean;
           liveBookingEnabled?: boolean;
+        };
+        ownerSettings?: Partial<TravelOwnerNotificationSettings>;
+        leadAction?: {
+          leadId: string;
+          action:
+            | 'pause_ai'
+            | 'resume_ai'
+            | 'mark_contacted'
+            | 'mark_completed'
+            | 'save_note'
+            | 'update_lifecycle';
+          note?: string;
+          lifecycleStage?: TravelLeadLifecycle;
+        };
+        addCampaignRoute?: {
+          sourceId?: string;
+          campaignName: string;
+          headlinePattern?: string;
+          defaultService: string;
+          defaultIntent: string;
+          defaultRoute?: string;
         };
       }
     | null;
@@ -69,9 +96,126 @@ export async function PATCH(request: Request) {
     );
   }
 
+  // 1) Owner lead actions
+  if (body.leadAction) {
+    const { leadId, action, note, lifecycleStage } = body.leadAction;
+    const nowIso = new Date().toISOString();
+    const leadPatch: Record<string, unknown> = { updated_at: nowIso };
+    let summary = `Owner executed ${action}`;
+
+    if (action === 'pause_ai') {
+      leadPatch.ai_paused = true;
+      summary = 'Owner paused AI auto-replies for this conversation';
+    } else if (action === 'resume_ai') {
+      leadPatch.ai_paused = false;
+      summary = 'Owner resumed AI auto-replies';
+    } else if (action === 'mark_contacted') {
+      leadPatch.lifecycle_stage = 'QUOTATION_SENT';
+      leadPatch.quotation_status = 'sent';
+      summary = 'Owner marked lead as contacted / quotation sent';
+    } else if (action === 'mark_completed') {
+      leadPatch.lifecycle_stage = 'COMPLETED';
+      leadPatch.lead_state = 'closed';
+      summary = 'Owner marked lead journey as completed';
+    } else if (action === 'save_note') {
+      leadPatch.owner_notes = (note ?? '').slice(0, 2000);
+      summary = 'Owner updated internal lead notes';
+    } else if (action === 'update_lifecycle' && lifecycleStage) {
+      leadPatch.lifecycle_stage = lifecycleStage;
+      summary = `Lifecycle updated to ${lifecycleStage}`;
+    }
+
+    const { error: leadErr } = await db
+      .from('travel_leads')
+      .update(leadPatch)
+      .eq('id', leadId)
+      .eq('account_id', ctx.accountId);
+
+    if (leadErr) {
+      return NextResponse.json({ error: leadErr.message }, { status: 500 });
+    }
+
+    await db
+      .from('travel_lead_events')
+      .insert({
+        account_id: ctx.accountId,
+        lead_id: leadId,
+        event_type: `owner_${action}`,
+        lifecycle_stage: (leadPatch.lifecycle_stage as string | undefined) ?? null,
+        actor: ctx.userId,
+        summary,
+      })
+      .then(() => null, () => null);
+
+    return NextResponse.json({ ok: true });
+  }
+
+  // 2) Add campaign route
+  if (body.addCampaignRoute?.campaignName) {
+    const r = body.addCampaignRoute;
+    const { error: routeErr } = await db.from('travel_campaign_routes').insert({
+      account_id: ctx.accountId,
+      source_id: r.sourceId?.trim() || null,
+      campaign_name: r.campaignName.trim(),
+      headline_pattern: r.headlinePattern?.trim() || null,
+      default_service: r.defaultService || 'flight_ticket',
+      default_intent: r.defaultIntent || 'flight_enquiry',
+      default_route: r.defaultRoute?.trim() || null,
+      active: true,
+    });
+    if (routeErr) {
+      return NextResponse.json({ error: routeErr.message }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  // 3) Update owner notification + STT settings
+  if (body.ownerSettings) {
+    const s = body.ownerSettings;
+    const { error: setErr } = await db
+      .from('travel_settings')
+      .upsert(
+        {
+          account_id: ctx.accountId,
+          ...(s.ownerName !== undefined ? { owner_name: s.ownerName } : {}),
+          ...(s.ownerWhatsappNumber !== undefined
+            ? { owner_whatsapp_number: s.ownerWhatsappNumber.replace(/\D/g, '') }
+            : {}),
+          ...(s.notificationSenderPhoneNumberId !== undefined
+            ? { notification_sender_phone_number_id: s.notificationSenderPhoneNumberId }
+            : {}),
+          ...(s.notificationLanguage !== undefined
+            ? { notification_language: s.notificationLanguage }
+            : {}),
+          ...(s.notificationTemplateName !== undefined
+            ? { notification_template_name: s.notificationTemplateName || null }
+            : {}),
+          ...(typeof s.notifyUrgentOnly === 'boolean' ? { notify_urgent_only: s.notifyUrgentOnly } : {}),
+          ...(typeof s.batchNotifications === 'boolean'
+            ? { batch_notifications: s.batchNotifications }
+            : {}),
+          ...(typeof s.followupEnabled === 'boolean' ? { followup_enabled: s.followupEnabled } : {}),
+          ...(s.sttProvider !== undefined ? { stt_provider: s.sttProvider } : {}),
+          ...(s.sttModel !== undefined ? { stt_model: s.sttModel } : {}),
+          ...(s.aiModel !== undefined ? { ai_model: s.aiModel } : {}),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'account_id' },
+      );
+
+    if (setErr) {
+      return NextResponse.json({ error: setErr.message }, { status: 500 });
+    }
+  }
+
+  // 4) Update workspace flags
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (typeof body.demoMode === 'boolean') patch.demo_mode = body.demoMode;
   if (typeof body.voiceRepliesEnabled === 'boolean') patch.voice_replies_enabled = body.voiceRepliesEnabled;
+  if (typeof body.phase2QuotingEnabled === 'boolean') {
+    patch.phase2_quoting_enabled = body.phase2QuotingEnabled;
+    patch.lead_capture_only = !body.phase2QuotingEnabled;
+  }
 
   if (body.serviceModuleToggle) {
     const existingModules = (current.service_modules as Record<string, Record<string, unknown>>) ?? {};

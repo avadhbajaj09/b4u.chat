@@ -1,0 +1,121 @@
+{
+  "version": "6.0",
+  "routing_model": {
+    "QUICK_ENQUIRY": []
+  },
+  "screens": [
+    {
+      "id": "QUICK_ENQUIRY",
+      "title": "ਗੁਰੂਜੀ ਟ੍ਰੈਵਲ — ਤੁਰੰਤ ਪੁੱਛਗਿੱਛ",
+      "terminal": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "RadioButtonsGroup",
+            "name": "service_category",
+            "label": "ਤੁਹਾਨੂੰ ਕਿਹੜੀ ਸੇਵਾ ਚਾਹੀਦੀ ਹੈ?",
+            "required": true,
+            "data-source": [
+              {
+                "id": "flight_ticket",
+                "title": "ਫਲਾਈਟ ਪੁੱਛਗਿੱਛ"
+              },
+              {
+                "id": "holiday_package",
+                "title": "ਹੌਲੀਡੇ ਪੈਕੇਜ"
+              },
+              {
+                "id": "india_travel",
+                "title": "ਇੰਡੀਆ ਟੂਰ ਪੁੱਛਗਿੱਛ"
+              },
+              {
+                "id": "hotel_enquiry",
+                "title": "ਹੋਟਲ ਪੁੱਛਗਿੱਛ"
+              },
+              {
+                "id": "visa_assistance",
+                "title": "ਵੀਜ਼ਾ ਸਹਾਇਤਾ"
+              },
+              {
+                "id": "existing_booking_support",
+                "title": "ਮੌਜੂਦਾ ਬੁਕਿੰਗ ਸਹਾਇਤਾ"
+              },
+              {
+                "id": "general_travel_enquiry",
+                "title": "ਆਮ ਯਾਤਰਾ ਪੁੱਛਗਿੱਛ"
+              }
+            ]
+          },
+          {
+            "type": "Dropdown",
+            "name": "urgency",
+            "label": "ਯਾਤਰਾ ਦੀ ਤਰਜੀਹ",
+            "required": false,
+            "data-source": [
+              {
+                "id": "normal",
+                "title": "ਆਮ / ਲਚਕੀਲੀ ਤਾਰੀਖ਼"
+              },
+              {
+                "id": "urgent",
+                "title": "ਤੁਰੰਤ ਯਾਤਰਾ (Urgent)"
+              },
+              {
+                "id": "hot",
+                "title": "ਜਲਦੀ ਬੁੱਕ ਕਰਨ ਲਈ ਤਿਆਰ"
+              }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "origin",
+            "label": "ਰਵਾਨਗੀ ਸ਼ਹਿਰ (ਵਿਕਲਪਿਕ)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "destination",
+            "label": "ਮੰਜ਼ਿਲ ਸ਼ਹਿਰ / ਦੇਸ਼ (ਵਿਕਲਪਿਕ)",
+            "required": false
+          },
+          {
+            "type": "DatePicker",
+            "name": "travel_date",
+            "label": "ਪਸੰਦੀਦਾ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "travel_period",
+            "label": "ਲਚਕੀਲਾ ਸਮਾਂ / ਮਹੀਨਾ (ਵਿਕਲਪਿਕ, ਜਿਵੇਂ ਜਨਵਰੀ)",
+            "required": false
+          },
+          {
+            "type": "TextArea",
+            "name": "requirement_notes",
+            "label": "ਹੋਰ ਵੇਰਵਾ ਜਾਂ ਬੁਕਿੰਗ ਨੰਬਰ (ਵਿਕਲਪਿਕ)",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "ਜਾਣਕਾਰੀ ਭੇਜੋ",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "language": "pa",
+                "service_category": "${form.service_category}",
+                "urgency": "${form.urgency}",
+                "origin": "${form.origin}",
+                "destination": "${form.destination}",
+                "travel_date": "${form.travel_date}",
+                "travel_period": "${form.travel_period}",
+                "requirement_notes": "${form.requirement_notes}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

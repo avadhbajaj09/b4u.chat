@@ -4,12 +4,16 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Bell,
   Bot,
   CheckCircle2,
   Globe,
   Mic,
+  Pause,
   Plane,
+  Play,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Sparkles,
@@ -21,18 +25,65 @@ import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import type {
-  GurujiTravelWebhookResult,
+  TravelOwnerNotificationSettings,
   TravelServiceId,
   TravelServiceModuleConfig,
   TravelSessionState,
   TravelWorkspaceConfig,
 } from '@/lib/guruji-travel/types';
 
+interface LeadRow {
+  id: string;
+  lead_code?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  source_channel?: string | null;
+  ad_name?: string | null;
+  language?: string | null;
+  service_type?: string | null;
+  lifecycle_stage?: string | null;
+  lead_state?: string | null;
+  priority?: string | null;
+  received_via?: string | null;
+  notification_status?: string | null;
+  ai_paused?: boolean | null;
+  original_message?: string | null;
+  ai_summary?: string | null;
+  owner_notes?: string | null;
+  extracted_requirement?: {
+    origin?: string | null;
+    destination?: string | null;
+    travel_period?: string | null;
+    travel_date?: string | null;
+    customer_requirement?: string | null;
+  } | null;
+  updated_at?: string;
+}
+
+interface NotificationRow {
+  id: string;
+  lead_code?: string | null;
+  recipient_phone: string;
+  status: string;
+  message_text: string;
+  error_message?: string | null;
+  created_at: string;
+}
+
 interface DashboardApiPayload {
   workspace: TravelWorkspaceConfig | null;
+  settings?: TravelOwnerNotificationSettings | null;
+  leads?: LeadRow[];
+  notifications?: NotificationRow[];
+  flowSubmissions?: Array<{ id: string; flow_name?: string; language?: string; created_at: string }>;
+  audioTranscriptions?: Array<{ id: string; provider?: string; model?: string; status?: string; transcript?: string | null; detected_language?: string | null }>;
   catalog: TravelServiceModuleConfig[];
   kpis: {
     totalLeads: number;
+    urgentLeads?: number;
+    voiceLeads?: number;
+    flowLeads?: number;
+    awaitingQuotation?: number;
     leadsByAd: Record<string, number>;
     activeConversations: number;
     incompleteBookings: number;
@@ -59,15 +110,28 @@ interface DashboardApiPayload {
   recentIncidents: Array<{ id: string; severity: string; category: string; summary: string; resolved: boolean }>;
 }
 
+const LEAD_FILTER_TABS = [
+  { id: 'all', label: 'All Leads' },
+  { id: 'new', label: 'New Leads' },
+  { id: 'qualified', label: 'Qualified' },
+  { id: 'urgent', label: 'Urgent' },
+  { id: 'voice', label: 'Voice Enquiries' },
+  { id: 'flow', label: 'Flow Submissions' },
+  { id: 'facebook', label: 'Facebook Leads' },
+  { id: 'website', label: 'Website Leads' },
+  { id: 'awaiting_quotation', label: 'Awaiting Quotation' },
+  { id: 'quotation_sent', label: 'Quotations Sent' },
+  { id: 'completed', label: 'Completed' },
+] as const;
+
 const DEMO_QUICK_PROMPTS = [
-  { label: 'EN Round-Trip', text: 'Need round trip flight from Toronto YYZ to Delhi DEL 2027-03-15 to 2027-04-05 for 2 adults' },
-  { label: 'Hindi Visa', text: 'मुझे कनाडा सुपर वीज़ा गाइडेंस चाहिए' },
-  { label: 'Punjabi Insurance', text: 'ਮੈਨੂੰ ਸੁਪਰ ਵੀਜ਼ਾ ਬੀਮਾ ਚਾਹੀਦਾ ਹੈ 1962-05-14 2027-02-01 to 2028-02-05' },
-  { label: 'Hinglish Hotel', text: 'Mujhe Cancun all inclusive resort chahiye YYZ se 2027-04-10 to 2027-04-17 for 2' },
-  { label: 'Roman Punjabi', text: 'Sat sri akal, bhalke Toronto ton Amritsar ticket chahidi hai 1 passenger' },
-  { label: 'Ambiguous Date', text: 'One way flight YYZ to DEL on 03/04/2027 for 1' },
-  { label: 'Manage GJT-1001', text: 'Manage booking GJT-1001 last name Sharma' },
-  { label: 'Voice Sample', text: '', voice: 'Sat sri akal ji mainu Toronto ton Delhi return flight chahidi hai 2027-05-10 to 2027-05-25 for 2 adults' },
+  { label: 'Welcome ("Hi")', text: 'Hi' },
+  { label: 'EN Flight (Skip Welcome)', text: 'Looking for flight ticket from Toronto to Amritsar in January' },
+  { label: 'Hindi Package', text: 'मुझे दुबई का हॉलिडे पैकेज चाहिए अगले महीने' },
+  { label: 'Punjabi Voice Note', text: '', voice: 'ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ ਮੈਨੂੰ ਕੈਨੇਡਾ ਤੋਂ ਅੰਮ੍ਰਿਤਸਰ ਦੀ ਫਲਾਈਟ ਚਾਹੀਦੀ ਹੈ ਜਨਵਰੀ ਵਿੱਚ' },
+  { label: 'Roman Punjabi Urgent', text: 'Sat sri akal veerji bhalke Toronto ton Delhi urgent ticket chahidi hai' },
+  { label: 'Hinglish Visa', text: 'Mujhe Canada visitor visa ke liye help chahiye' },
+  { label: 'Existing Booking', text: 'Need flight change for GJT-1001' },
 ];
 
 export function GurujiTravelDashboard() {
@@ -75,27 +139,42 @@ export function GurujiTravelDashboard() {
   const [loading, setLoading] = useState(true);
   const [demoInput, setDemoInput] = useState('');
   const [demoSession, setDemoSession] = useState<TravelSessionState | undefined>(undefined);
-  const [demoTranscript, setDemoTranscript] = useState<Array<{ role: 'user' | 'bot'; text: string }>>([]);
+  const [demoTranscript, setDemoTranscript] = useState<Array<{ role: 'user' | 'bot'; meta?: string; text: string }>>([]);
   const [sendingDemo, setSendingDemo] = useState(false);
+
+  const [leadFilter, setLeadFilter] = useState<(typeof LEAD_FILTER_TABS)[number]['id']>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [ownerPhoneInput, setOwnerPhoneInput] = useState('');
+  const [ownerNameInput, setOwnerNameInput] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const applyDashboardPayload = useCallback((json: DashboardApiPayload | null) => {
+    if (!json) return;
+    setData(json);
+    if (json.settings) {
+      setOwnerPhoneInput(json.settings.ownerWhatsappNumber || '');
+      setOwnerNameInput(json.settings.ownerName || 'Guruji Travel Owner');
+    }
+  }, []);
 
   const loadDashboard = useCallback(async () => {
     try {
       const res = await fetch('/api/guruji-travel/dashboard', { cache: 'no-store' });
       const json = (await res.json()) as DashboardApiPayload;
-      if (res.ok) setData(json);
+      if (res.ok) applyDashboardPayload(json);
     } catch {
       toast.error('Failed to load Guruji Travel dashboard');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyDashboardPayload]);
 
   useEffect(() => {
     let active = true;
     fetch('/api/guruji-travel/dashboard', { cache: 'no-store' })
       .then((res) => (res.ok ? (res.json() as Promise<DashboardApiPayload>) : null))
       .then((json) => {
-        if (active && json) setData(json);
+        if (active) applyDashboardPayload(json);
       })
       .catch(() => {
         if (active) toast.error('Failed to load Guruji Travel dashboard');
@@ -106,11 +185,12 @@ export function GurujiTravelDashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [applyDashboardPayload]);
 
   async function toggleWorkspaceFlag(patch: {
     demoMode?: boolean;
     voiceRepliesEnabled?: boolean;
+    phase2QuotingEnabled?: boolean;
     serviceModuleToggle?: { serviceId: TravelServiceId; enabled: boolean };
   }) {
     const res = await fetch('/api/guruji-travel/dashboard', {
@@ -124,6 +204,52 @@ export function GurujiTravelDashboard() {
       return;
     }
     toast.success('Guruji Travel setting updated');
+    await loadDashboard();
+  }
+
+  async function saveOwnerNotificationSettings() {
+    setSavingSettings(true);
+    try {
+      const res = await fetch('/api/guruji-travel/dashboard', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerSettings: {
+            ownerName: ownerNameInput,
+            ownerWhatsappNumber: ownerPhoneInput,
+            sttProvider: 'sarvam',
+            sttModel: 'saaras:v4',
+            aiModel: 'sarvam-105b',
+          },
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Failed to save owner settings');
+        return;
+      }
+      toast.success('Owner notification & Sarvam AI settings saved');
+      await loadDashboard();
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleLeadAction(
+    leadId: string,
+    action: 'pause_ai' | 'resume_ai' | 'mark_contacted' | 'mark_completed' | 'save_note',
+    note?: string,
+  ) {
+    const res = await fetch('/api/guruji-travel/dashboard', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leadAction: { leadId, action, note } }),
+    });
+    if (!res.ok) {
+      toast.error('Lead update failed');
+      return;
+    }
+    toast.success('Lead updated');
     await loadDashboard();
   }
 
@@ -143,20 +269,22 @@ export function GurujiTravelDashboard() {
           session: demoSession,
         }),
       });
-      const result = (await res.json()) as GurujiTravelWebhookResult;
+      const result = await res.json();
       if (!res.ok) {
         toast.error('Demo simulator request failed');
         return;
       }
       setDemoSession(result.state);
-      const interactivePreview = result.interactiveList
-        ? `\n[Menu: ${result.interactiveList.sections.flatMap((s) => s.rows.map((r) => r.title)).join(' • ')}]`
-        : result.interactiveButtons
-          ? `\n[Buttons: ${result.interactiveButtons.map((b) => b.title).join(' | ')}]`
-          : '';
+      const buttonsPreview = Array.isArray(result.interactiveButtons)
+        ? `\n[Buttons: ${result.interactiveButtons.map((b: { title: string }) => b.title).join(' | ')}]`
+        : '';
+      const meta = result.actionableLead
+        ? `Lead Saved • Priority: ${result.priority} • Stage: ${result.lifecycleStage} • Owner Notify: ${result.shouldNotifyOwner ? 'TRIGGERED' : 'No'}`
+        : `Lang: ${result.state?.language ?? 'en'} • Stage: ${result.lifecycleStage ?? 'NEW'}`;
+
       setDemoTranscript((prev) => [
         ...prev,
-        { role: 'bot', text: `${result.replyText || '(no reply)'}${interactivePreview}` },
+        { role: 'bot', meta, text: `${result.replyText || '(no reply)'}${buttonsPreview}` },
       ]);
       setDemoInput('');
     } finally {
@@ -181,13 +309,59 @@ export function GurujiTravelDashboard() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
-        Loading Guruji Travel Autonomous Platform...
+        Loading Guruji Travel Sales Automation...
       </div>
     );
   }
 
   const kpis = data?.kpis;
   const workspace = data?.workspace;
+  const allLeads = data?.leads ?? [];
+
+  const filteredLeads = allLeads.filter((lead) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      const hay = [
+        lead.lead_code,
+        lead.customer_name,
+        lead.customer_phone,
+        lead.original_message,
+        lead.ai_summary,
+        lead.service_type,
+        lead.extracted_requirement?.origin,
+        lead.extracted_requirement?.destination,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+
+    switch (leadFilter) {
+      case 'new':
+        return lead.lifecycle_stage === 'NEW_CONVERSATION' || lead.lifecycle_stage === 'REQUIREMENT_RECEIVED';
+      case 'qualified':
+        return ['QUALIFIED', 'AWAITING_QUOTATION', 'QUOTATION_SENT'].includes(lead.lifecycle_stage ?? '');
+      case 'urgent':
+        return lead.priority === 'URGENT' || lead.priority === 'HOT';
+      case 'voice':
+        return lead.received_via === 'voice';
+      case 'flow':
+        return lead.received_via === 'flow';
+      case 'facebook':
+        return lead.source_channel === 'ctwa_ad' || lead.source_channel === 'meta_lead_ad';
+      case 'website':
+        return lead.source_channel === 'website_form';
+      case 'awaiting_quotation':
+        return lead.lifecycle_stage === 'AWAITING_QUOTATION';
+      case 'quotation_sent':
+        return lead.lifecycle_stage === 'QUOTATION_SENT';
+      case 'completed':
+        return lead.lifecycle_stage === 'COMPLETED' || lead.lifecycle_stage === 'BOOKING_CONFIRMED';
+      default:
+        return true;
+    }
+  });
 
   return (
     <div className="space-y-6">
@@ -196,13 +370,16 @@ export function GurujiTravelDashboard() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Plane className="h-5 w-5 text-[#5E4BF4]" />
-            <h1 className="text-2xl font-bold tracking-tight">Guruji Travel Autonomous Platform</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Guruji Travel — AI Sales Automation</h1>
             <Badge variant={workspace?.demoMode !== false ? 'secondary' : 'default'}>
-              {workspace?.demoMode !== false ? 'DEMO SANDBOX (NO REAL CHARGES)' : 'PRODUCTION'}
+              {workspace?.demoMode !== false ? 'DEMO SANDBOX' : 'PRODUCTION'}
+            </Badge>
+            <Badge variant="outline">
+              {workspace?.phase2QuotingEnabled ? 'Phase 2 Quoting ON' : 'Phase 1: Fast Lead Capture'}
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Isolated tenant workspace for avadhbajaj02@gmail.com (+91 7282 316090) &bull; https://www.gurujitravel.ca/ &bull; Currency: CAD
+            avadhbajaj02@gmail.com (+91 7282 316090) &bull; https://www.gurujitravel.ca/ &bull; Sarvam AI + Multilingual EN/HI/PA
           </p>
         </div>
 
@@ -223,9 +400,16 @@ export function GurujiTravelDashboard() {
                 />
                 Voice Replies
               </label>
+              <label className="flex items-center gap-2 text-xs font-medium">
+                <Switch
+                  checked={Boolean(workspace.phase2QuotingEnabled)}
+                  onCheckedChange={(v) => void toggleWorkspaceFlag({ phase2QuotingEnabled: v })}
+                />
+                Phase 2 Quoting
+              </label>
             </>
           ) : (
-            <Badge variant="outline">Run SQL seed for avadhbajaj02@gmail.com to enable live DB persistence</Badge>
+            <Badge variant="outline">Run migrations to enable live DB persistence</Badge>
           )}
           <Button variant="outline" size="sm" onClick={() => void loadDashboard()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
@@ -233,18 +417,14 @@ export function GurujiTravelDashboard() {
         </div>
       </div>
 
-      {/* KPI Grid (All 14 Owner Metrics) */}
+      {/* KPI Grid */}
       {kpis && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { label: 'Total Leads', value: kpis.totalLeads, sub: `${kpis.activeConversations} active conversations` },
-            { label: 'Incomplete Bookings', value: kpis.incompleteBookings, sub: `Follow-ups: ${kpis.automatedFollowUpResults.followUpsSent} sent / ${kpis.automatedFollowUpResults.followUpConverted} booked` },
-            { label: 'Quotes Generated (CAD)', value: kpis.quotesGenerated, sub: `${kpis.conversionRatePercent}% conversion rate` },
-            { label: 'Confirmed Bookings', value: kpis.confirmedBookings, sub: `${kpis.paymentsReceived} payments received` },
-            { label: 'Revenue (CAD)', value: `$${(kpis.revenueCadCents / 100).toFixed(2)}`, sub: `Refunds: $${(kpis.refundsCadCents / 100).toFixed(2)} CAD` },
-            { label: 'Failed Transactions', value: kpis.failedTransactions, sub: 'Protected by idempotency & reconciliation' },
-            { label: 'Response Latency (Avg / p50)', value: `${kpis.responseTimes.avgMs}ms / ${kpis.responseTimes.p50Ms}ms`, sub: `p95: ${kpis.responseTimes.p95Ms}ms • p99: ${kpis.responseTimes.p99Ms}ms` },
-            { label: 'Languages Active', value: '5 Languages', sub: `EN:${kpis.languageDistribution.en ?? 0} HI:${kpis.languageDistribution.hi ?? 0} PA:${kpis.languageDistribution.pa ?? 0} HG:${kpis.languageDistribution.hinglish ?? 0} RP:${kpis.languageDistribution.roman_pa ?? 0}` },
+            { label: 'Total Leads', value: kpis.totalLeads, sub: `${kpis.awaitingQuotation ?? 0} awaiting quotation` },
+            { label: 'Urgent Requests', value: kpis.urgentLeads ?? 0, sub: `${kpis.voiceLeads ?? 0} voice • ${kpis.flowLeads ?? 0} flow` },
+            { label: 'Quotes & Bookings', value: kpis.quotesGenerated, sub: `${kpis.confirmedBookings} confirmed (${kpis.conversionRatePercent}%)` },
+            { label: 'Response Latency (p50 / p95)', value: `${kpis.responseTimes.p50Ms}ms / ${kpis.responseTimes.p95Ms}ms`, sub: `EN:${kpis.languageDistribution.en ?? 0} HI:${kpis.languageDistribution.hi ?? 0} PA:${kpis.languageDistribution.pa ?? 0}` },
           ].map((card) => (
             <Card key={card.label}>
               <CardHeader className="pb-2">
@@ -257,14 +437,120 @@ export function GurujiTravelDashboard() {
         </div>
       )}
 
-      {/* Interactive WhatsApp Demo Simulator + Supplier Health */}
+      {/* Owner CRM Leads & Customer Journeys */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle>Travel Leads &amp; Customer Journeys</CardTitle>
+              <CardDescription>
+                Minimum Questions. Maximum Conversion. Actionable enquiries are saved and forwarded to the owner immediately.
+              </CardDescription>
+            </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search GT-1001, route, name..."
+                className="pl-8 text-xs"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-2">
+            {LEAD_FILTER_TABS.map((tab) => (
+              <Button
+                key={tab.id}
+                size="sm"
+                variant={leadFilter === tab.id ? 'default' : 'outline'}
+                className="h-7 text-xs"
+                onClick={() => setLeadFilter(tab.id)}
+              >
+                {tab.label}
+              </Button>
+            ))}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {filteredLeads.length === 0 ? (
+            <p className="py-6 text-center text-xs text-muted-foreground">
+              No travel leads match the current filter. Incoming WhatsApp messages, voice notes, and Flow submissions will appear here automatically.
+            </p>
+          ) : (
+            filteredLeads.slice(0, 25).map((lead) => (
+              <div key={lead.id} className="rounded-xl border border-border p-4 text-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="default">{lead.lead_code || lead.id.slice(0, 8)}</Badge>
+                    <span className="font-semibold">{lead.customer_name || lead.customer_phone || 'WhatsApp Lead'}</span>
+                    <Badge variant={lead.priority === 'URGENT' ? 'destructive' : 'secondary'}>
+                      {lead.priority || 'NORMAL'}
+                    </Badge>
+                    <Badge variant="outline">{lead.lifecycle_stage || lead.lead_state || 'NEW'}</Badge>
+                    <Badge variant="outline">{lead.received_via || 'text'}</Badge>
+                    <Badge variant="outline">Lang: {lead.language || 'en'}</Badge>
+                    <Badge variant="outline">Notify: {lead.notification_status || 'pending'}</Badge>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() =>
+                        void handleLeadAction(lead.id, lead.ai_paused ? 'resume_ai' : 'pause_ai')
+                      }
+                    >
+                      {lead.ai_paused ? <Play className="mr-1 h-3 w-3" /> : <Pause className="mr-1 h-3 w-3" />}
+                      {lead.ai_paused ? 'Resume AI' : 'Pause AI'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => void handleLeadAction(lead.id, 'mark_contacted')}
+                    >
+                      Mark Contacted
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs"
+                      onClick={() => void handleLeadAction(lead.id, 'mark_completed')}
+                    >
+                      Complete
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-foreground">
+                  <span className="font-semibold">Requirement:</span>{' '}
+                  {lead.ai_summary || lead.extracted_requirement?.customer_requirement || lead.original_message || '—'}
+                </p>
+                <div className="flex flex-wrap gap-4 text-muted-foreground">
+                  <span>
+                    Route:{' '}
+                    {[lead.extracted_requirement?.origin, lead.extracted_requirement?.destination]
+                      .filter(Boolean)
+                      .join(' → ') || 'Not specified'}
+                  </span>
+                  <span>
+                    Timing: {lead.extracted_requirement?.travel_period || lead.extracted_requirement?.travel_date || 'Flexible'}
+                  </span>
+                  <span>Source: {lead.ad_name || lead.source_channel || 'Direct WhatsApp'}</span>
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Interactive Simulator + Owner Notification Config */}
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bot className="h-5 w-5 text-[#5E4BF4]" />
-                <CardTitle>Interactive Demo WhatsApp Simulator</CardTitle>
+                <CardTitle>Interactive Demo Simulator (Phase 1 Fast Capture)</CardTitle>
               </div>
               <Button
                 variant="outline"
@@ -278,7 +564,7 @@ export function GurujiTravelDashboard() {
               </Button>
             </div>
             <CardDescription>
-              Test English, Hindi, Punjabi, Hinglish, Roman Punjabi, voice transcripts, date checks, and Manage Booking GJT-1001 in demo mode.
+              Test Instant Welcome, zero-question lead qualification, voice transcripts, EN/HI/PA auto-detection, and guardrails.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -300,7 +586,7 @@ export function GurujiTravelDashboard() {
             <div className="h-72 overflow-y-auto rounded-xl border border-border bg-muted/20 p-3 space-y-2.5 text-xs">
               {demoTranscript.length === 0 ? (
                 <p className="text-muted-foreground">
-                  Click any quick scenario above or type a message below to experience the autonomous Guruji Travel assistant.
+                  Click any quick scenario above or type a message in English, Hindi, or Punjabi.
                 </p>
               ) : (
                 demoTranscript.map((item, idx) => (
@@ -312,6 +598,11 @@ export function GurujiTravelDashboard() {
                         : 'mr-auto max-w-[88%] rounded-xl border border-border bg-card px-3 py-2 text-foreground whitespace-pre-wrap'
                     }
                   >
+                    {item.meta && (
+                      <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-[#5E4BF4]">
+                        {item.meta}
+                      </p>
+                    )}
                     {item.text}
                   </div>
                 ))
@@ -328,7 +619,7 @@ export function GurujiTravelDashboard() {
               <Input
                 value={demoInput}
                 onChange={(e) => setDemoInput(e.target.value)}
-                placeholder="Type in English, Hindi, Punjabi, Hinglish, or 'menu'..."
+                placeholder="Type in English, Hindi, Punjabi, Hinglish, or 'Hi'..."
               />
               <Button type="submit" disabled={sendingDemo}>
                 <Send className="mr-1.5 h-4 w-4" /> Send
@@ -340,33 +631,64 @@ export function GurujiTravelDashboard() {
         <Card className="lg:col-span-5">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-emerald-500" />
-              <CardTitle>Supplier API Health & Leads by Ad</CardTitle>
+              <Bell className="h-5 w-5 text-[#5E4BF4]" />
+              <CardTitle>Owner WhatsApp Notifications &amp; Sarvam AI</CardTitle>
             </div>
-            <CardDescription>Live sales remain locked until credentials & contracts are verified.</CardDescription>
+            <CardDescription>
+              Configure where instant lead alerts are sent (STT: Sarvam saaras:v4 &bull; AI: sarvam-105b).
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              {(kpis?.supplierApiHealth ?? []).map((sup) => (
-                <div key={sup.domain} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-xs">
-                  <div>
-                    <p className="font-semibold">{sup.adapterName}</p>
-                    <p className="text-muted-foreground">{sup.note}</p>
+          <CardContent className="space-y-3 text-xs">
+            <div className="space-y-1">
+              <label className="font-medium">Owner Name</label>
+              <Input
+                value={ownerNameInput}
+                onChange={(e) => setOwnerNameInput(e.target.value)}
+                placeholder="Guruji Travel Owner"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="font-medium">Owner WhatsApp Recipient Number (E.164 digits)</label>
+              <Input
+                value={ownerPhoneInput}
+                onChange={(e) => setOwnerPhoneInput(e.target.value)}
+                placeholder="e.g. 17802632221 or 9198XXXXXXXX"
+              />
+            </div>
+            <Button
+              size="sm"
+              disabled={!workspace || savingSettings}
+              onClick={() => void saveOwnerNotificationSettings()}
+            >
+              {savingSettings ? 'Saving…' : 'Save Owner Settings'}
+            </Button>
+
+            <div className="border-t border-border pt-3 space-y-2">
+              <p className="flex items-center gap-1.5 font-semibold">
+                <Activity className="h-3.5 w-3.5 text-emerald-500" /> Recent Owner Alerts
+              </p>
+              {(data?.notifications ?? []).length === 0 ? (
+                <p className="text-muted-foreground">No owner notifications dispatched yet.</p>
+              ) : (
+                data?.notifications?.slice(0, 4).map((n) => (
+                  <div key={n.id} className="rounded-lg border border-border px-2.5 py-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold">{n.lead_code || 'Lead'} → {n.recipient_phone}</span>
+                      <Badge variant={n.status === 'failed' ? 'destructive' : 'secondary'}>{n.status}</Badge>
+                    </div>
+                    {n.error_message && <p className="mt-1 text-red-400">{n.error_message}</p>}
                   </div>
-                  <Badge variant={sup.healthy ? 'secondary' : 'destructive'}>
-                    {sup.mode === 'demo_sandbox' ? `Sandbox (${sup.latencyMs}ms)` : sup.mode}
-                  </Badge>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
             <div className="border-t border-border pt-3">
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
-                <Globe className="h-3.5 w-3.5" /> Leads by Advertisement / Source
+              <p className="mb-2 flex items-center gap-1.5 font-semibold">
+                <Globe className="h-3.5 w-3.5" /> Leads by Source / Campaign
               </p>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(kpis?.leadsByAd ?? {}).length === 0 ? (
-                  <span className="text-xs text-muted-foreground">No ad-attributed leads captured yet.</span>
+                  <span className="text-muted-foreground">No leads captured yet.</span>
                 ) : (
                   Object.entries(kpis?.leadsByAd ?? {}).map(([src, count]) => (
                     <Badge key={src} variant="outline">
@@ -385,10 +707,10 @@ export function GurujiTravelDashboard() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-[#5E4BF4]" />
-            <CardTitle>28 Independent Travel Service Modules</CardTitle>
+            <CardTitle>Service Registry &amp; Phase 2 Controls</CardTitle>
           </div>
           <CardDescription>
-            Enable or disable any service independently. Production live booking stays off until supplier onboarding completes.
+            Enable or disable individual travel services safely. Phase 2 live booking remains disabled until supplier contracts are approved.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -401,7 +723,7 @@ export function GurujiTravelDashboard() {
                   <div className="pr-2">
                     <p className="font-semibold">{svc.label}</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {modState?.liveBookingEnabled ? 'Live Enabled' : 'Demo Only'}
+                      {modState?.liveBookingEnabled ? 'Live Enabled' : 'Lead Capture Ready'}
                     </p>
                   </div>
                   <Switch
@@ -424,8 +746,8 @@ export function GurujiTravelDashboard() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Durable Queue & Replay</CardTitle>
-            <CardDescription>Idempotent inbound capture with exponential backoff & dead-letter replay.</CardDescription>
+            <CardTitle className="text-base">Durable Queue &amp; Replay</CardTitle>
+            <CardDescription>Idempotent inbound capture with exponential backoff &amp; dead-letter replay.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
             {(data?.recentJobs ?? []).length === 0 ? (
@@ -455,7 +777,7 @@ export function GurujiTravelDashboard() {
             <CardTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className="h-4 w-4 text-amber-500" /> Operational Incident Log
             </CardTitle>
-            <CardDescription>Automatic escalation records for supplier/voice/payment exceptions.</CardDescription>
+            <CardDescription>Automatic escalation records for voice/notification/supplier exceptions.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2 text-xs">
             {(data?.recentIncidents ?? []).length === 0 ? (

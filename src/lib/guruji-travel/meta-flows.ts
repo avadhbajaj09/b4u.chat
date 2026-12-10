@@ -1,6 +1,10 @@
 import { TRAVEL_CATEGORIES, listServicesByCategory } from './catalog';
 import { getTodayIsoInTimezone, validateTravelSchedule } from './dates';
-import type { TravelCategory, TravelLanguage } from './types';
+import type {
+  StructuredTravelRequirement,
+  TravelCategory,
+  TravelLanguage,
+} from './types';
 
 export type GurujiFlowKind = 'flight_booking' | 'hotel_car_stay' | 'visa_checklist' | 'insurance_quote' | 'manage_booking';
 
@@ -428,5 +432,257 @@ export function buildCategorySubmenu(category: TravelCategory) {
         })),
       },
     ],
+  };
+}
+
+/**
+ * Static, fast, localized native Meta WhatsApp Flow (v6.0) for Guruji Travel
+ * Lead Capture (EN / HI / PA). Zero passenger count or budget fields; all
+ * travel-detail fields are optional so leads submit in <10 seconds.
+ */
+export function buildGurujiEnquiryFlowJson(lang: 'en' | 'hi' | 'pa' = 'en') {
+  const copy = {
+    en: {
+      screenTitle: 'Guruji Travel — Quick Enquiry',
+      serviceLabel: 'What service do you need?',
+      urgencyLabel: 'Travel timing / priority',
+      originLabel: 'Departure city (optional)',
+      destinationLabel: 'Destination city / country (optional)',
+      dateLabel: 'Preferred date (optional)',
+      periodLabel: 'Flexible timing / month (optional, e.g. January or Flexible)',
+      notesLabel: 'Requirement or booking ref (optional)',
+      cta: 'Submit Enquiry',
+      services: [
+        { id: 'flight_ticket', title: 'Flight Enquiry' },
+        { id: 'holiday_package', title: 'Holiday Package Enquiry' },
+        { id: 'india_travel', title: 'India Tour Enquiry' },
+        { id: 'hotel_enquiry', title: 'Hotel Enquiry' },
+        { id: 'visa_assistance', title: 'Visa Assistance' },
+        { id: 'existing_booking_support', title: 'Existing Booking Support' },
+        { id: 'general_travel_enquiry', title: 'General Travel Enquiry' },
+      ],
+      urgencies: [
+        { id: 'normal', title: 'Planning ahead (Flexible)' },
+        { id: 'urgent', title: 'Urgent / Immediate travel' },
+        { id: 'hot', title: 'Ready to book soon' },
+      ],
+    },
+    hi: {
+      screenTitle: 'गुरुजी ट्रैवल — त्वरित पूछताछ',
+      serviceLabel: 'आपको कौन-सी सेवा चाहिए?',
+      urgencyLabel: 'यात्रा की प्राथमिकता',
+      originLabel: 'प्रस्थान शहर (वैकल्पिक)',
+      destinationLabel: 'गंतव्य शहर / देश (वैकल्पिक)',
+      dateLabel: 'पसंदीदा तारीख (वैकल्पिक)',
+      periodLabel: 'लचीला समय / महीना (वैकल्पिक, जैसे जनवरी)',
+      notesLabel: 'अन्य विवरण या बुकिंग नंबर (वैकल्पिक)',
+      cta: 'अनुरोध भेजें',
+      services: [
+        { id: 'flight_ticket', title: 'फ्लाइट पूछताछ' },
+        { id: 'holiday_package', title: 'हॉलिडे पैकेज' },
+        { id: 'india_travel', title: 'इंडिया टूर पूछताछ' },
+        { id: 'hotel_enquiry', title: 'होटल पूछताछ' },
+        { id: 'visa_assistance', title: 'वीज़ा सहायता' },
+        { id: 'existing_booking_support', title: 'मौजूदा बुकिंग सहायता' },
+        { id: 'general_travel_enquiry', title: 'सामान्य यात्रा पूछताछ' },
+      ],
+      urgencies: [
+        { id: 'normal', title: 'सामान्य / लचीली तारीख' },
+        { id: 'urgent', title: 'तुरंत यात्रा (Urgent)' },
+        { id: 'hot', title: 'जल्द बुकिंग के लिए तैयार' },
+      ],
+    },
+    pa: {
+      screenTitle: 'ਗੁਰੂਜੀ ਟ੍ਰੈਵਲ — ਤੁਰੰਤ ਪੁੱਛਗਿੱਛ',
+      serviceLabel: 'ਤੁਹਾਨੂੰ ਕਿਹੜੀ ਸੇਵਾ ਚਾਹੀਦੀ ਹੈ?',
+      urgencyLabel: 'ਯਾਤਰਾ ਦੀ ਤਰਜੀਹ',
+      originLabel: 'ਰਵਾਨਗੀ ਸ਼ਹਿਰ (ਵਿਕਲਪਿਕ)',
+      destinationLabel: 'ਮੰਜ਼ਿਲ ਸ਼ਹਿਰ / ਦੇਸ਼ (ਵਿਕਲਪਿਕ)',
+      dateLabel: 'ਪਸੰਦੀਦਾ ਤਾਰੀਖ਼ (ਵਿਕਲਪਿਕ)',
+      periodLabel: 'ਲਚਕੀਲਾ ਸਮਾਂ / ਮਹੀਨਾ (ਵਿਕਲਪਿਕ, ਜਿਵੇਂ ਜਨਵਰੀ)',
+      notesLabel: 'ਹੋਰ ਵੇਰਵਾ ਜਾਂ ਬੁਕਿੰਗ ਨੰਬਰ (ਵਿਕਲਪਿਕ)',
+      cta: 'ਜਾਣਕਾਰੀ ਭੇਜੋ',
+      services: [
+        { id: 'flight_ticket', title: 'ਫਲਾਈਟ ਪੁੱਛਗਿੱਛ' },
+        { id: 'holiday_package', title: 'ਹੌਲੀਡੇ ਪੈਕੇਜ' },
+        { id: 'india_travel', title: 'ਇੰਡੀਆ ਟੂਰ ਪੁੱਛਗਿੱਛ' },
+        { id: 'hotel_enquiry', title: 'ਹੋਟਲ ਪੁੱਛਗਿੱਛ' },
+        { id: 'visa_assistance', title: 'ਵੀਜ਼ਾ ਸਹਾਇਤਾ' },
+        { id: 'existing_booking_support', title: 'ਮੌਜੂਦਾ ਬੁਕਿੰਗ ਸਹਾਇਤਾ' },
+        { id: 'general_travel_enquiry', title: 'ਆਮ ਯਾਤਰਾ ਪੁੱਛਗਿੱਛ' },
+      ],
+      urgencies: [
+        { id: 'normal', title: 'ਆਮ / ਲਚਕੀਲੀ ਤਾਰੀਖ਼' },
+        { id: 'urgent', title: 'ਤੁਰੰਤ ਯਾਤਰਾ (Urgent)' },
+        { id: 'hot', title: 'ਜਲਦੀ ਬੁੱਕ ਕਰਨ ਲਈ ਤਿਆਰ' },
+      ],
+    },
+  }[lang];
+
+  return {
+    version: '6.0',
+    routing_model: {
+      QUICK_ENQUIRY: [],
+    },
+    screens: [
+      {
+        id: 'QUICK_ENQUIRY',
+        title: copy.screenTitle,
+        terminal: true,
+        layout: {
+          type: 'SingleColumnLayout',
+          children: [
+            {
+              type: 'RadioButtonsGroup',
+              name: 'service_category',
+              label: copy.serviceLabel,
+              required: true,
+              'data-source': copy.services,
+            },
+            {
+              type: 'Dropdown',
+              name: 'urgency',
+              label: copy.urgencyLabel,
+              required: false,
+              'data-source': copy.urgencies,
+            },
+            {
+              type: 'TextInput',
+              name: 'origin',
+              label: copy.originLabel,
+              required: false,
+            },
+            {
+              type: 'TextInput',
+              name: 'destination',
+              label: copy.destinationLabel,
+              required: false,
+            },
+            {
+              type: 'DatePicker',
+              name: 'travel_date',
+              label: copy.dateLabel,
+              required: false,
+            },
+            {
+              type: 'TextInput',
+              name: 'travel_period',
+              label: copy.periodLabel,
+              required: false,
+            },
+            {
+              type: 'TextArea',
+              name: 'requirement_notes',
+              label: copy.notesLabel,
+              required: false,
+            },
+            {
+              type: 'Footer',
+              label: copy.cta,
+              'on-click-action': {
+                name: 'complete',
+                payload: {
+                  language: lang,
+                  service_category: '${form.service_category}',
+                  urgency: '${form.urgency}',
+                  origin: '${form.origin}',
+                  destination: '${form.destination}',
+                  travel_date: '${form.travel_date}',
+                  travel_period: '${form.travel_period}',
+                  requirement_notes: '${form.requirement_notes}',
+                },
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+}
+
+export function parseNativeEnquiryFlowSubmission(args: {
+  responseJson: string;
+  fallbackLanguage?: TravelLanguage;
+}): {
+  valid: boolean;
+  flowToken: string | null;
+  requirement: StructuredTravelRequirement;
+} {
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = JSON.parse(args.responseJson) as Record<string, unknown>;
+  } catch {
+    parsed = {};
+  }
+
+  const service =
+    typeof parsed.service_category === 'string' && parsed.service_category.trim()
+      ? parsed.service_category.trim()
+      : 'general_travel_enquiry';
+  const origin =
+    typeof parsed.origin === 'string' && parsed.origin.trim() ? parsed.origin.trim() : null;
+  const destination =
+    typeof parsed.destination === 'string' && parsed.destination.trim()
+      ? parsed.destination.trim()
+      : null;
+  const travelDate =
+    typeof parsed.travel_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.travel_date.trim())
+      ? parsed.travel_date.trim()
+      : null;
+  const travelPeriod =
+    typeof parsed.travel_period === 'string' && parsed.travel_period.trim()
+      ? parsed.travel_period.trim()
+      : travelDate;
+  const notes =
+    typeof parsed.requirement_notes === 'string' && parsed.requirement_notes.trim()
+      ? parsed.requirement_notes.trim()
+      : null;
+  const urgencyRaw = typeof parsed.urgency === 'string' ? parsed.urgency : 'normal';
+  const urgency: StructuredTravelRequirement['urgency'] =
+    urgencyRaw === 'urgent' || urgencyRaw === 'hot' || urgencyRaw === 'general'
+      ? urgencyRaw
+      : 'normal';
+
+  const langRaw = typeof parsed.language === 'string' ? parsed.language : '';
+  const language: TravelLanguage =
+    langRaw === 'hi' || langRaw === 'pa' || langRaw === 'en'
+      ? langRaw
+      : (args.fallbackLanguage ?? 'en');
+
+  const intentMap: Record<string, string> = {
+    flight_ticket: 'flight_enquiry',
+    holiday_package: 'holiday_package_enquiry',
+    india_travel: 'india_tour_enquiry',
+    hotel_enquiry: 'hotel_enquiry',
+    visa_assistance: 'visa_enquiry',
+    existing_booking_support: 'existing_booking_support',
+    general_travel_enquiry: 'general_enquiry',
+  };
+
+  const routeStr = [origin, destination].filter(Boolean).join(' → ');
+  const summary =
+    notes ||
+    [service.replace(/_/g, ' '), routeStr, travelPeriod].filter(Boolean).join(' • ') ||
+    'Submitted quick travel enquiry form';
+
+  return {
+    valid: Object.keys(parsed).length > 0,
+    flowToken: typeof parsed.flow_token === 'string' ? parsed.flow_token : null,
+    requirement: {
+      intent: intentMap[service] ?? 'travel_enquiry',
+      service,
+      origin,
+      destination,
+      travel_period: travelPeriod,
+      travel_date: travelDate,
+      urgency,
+      customer_requirement: summary,
+      additional_information: notes,
+      language,
+      existing_booking_reference:
+        notes && /\b(GJT-\d{3,8})\b/i.test(notes) ? notes.match(/\b(GJT-\d{3,8})\b/i)![1].toUpperCase() : null,
+      requires_owner_action: true,
+      confidence: 0.98,
+    },
   };
 }

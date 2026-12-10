@@ -18,7 +18,7 @@ export const LANGUAGE_LABELS: Record<TravelLanguage, string> = {
 
 const HINDI_ROMAN_MARKERS = [
   'chahiye', 'mujhe', 'karna', 'karni', 'batao', 'bhejo', 'kitne', 'jaana',
-  'jana', 'ghar', 'ticket', 'aaj', 'kal', 'parso', 'kya', 'hai', 'hain',
+  'jana', 'ghar', 'aaj', 'kal', 'parso', 'kya', 'hai', 'hain',
   'mein', 'mera', 'meri', 'kripya', 'shukriya', 'namaste', 'madad', 'yatra',
   'bataiye', 'book kar', 'nikalna',
 ];
@@ -26,10 +26,15 @@ const HINDI_ROMAN_MARKERS = [
 const PUNJABI_ROMAN_MARKERS = [
   'sat sri akal', 'satsriakal', 'tusi', 'tuhanu', 'chahida', 'chahidi',
   'chahide', 'bhalke', 'kiddan', 'kiven', 'paaji', 'veerji', 'bebe', 'bapu',
-  'pind', 'amrit', 'kado', 'jaana', 'karna hai', 'karnai', 'menu', 'mainu',
+  'pind', 'kado', 'karna hai', 'karnai', 'mainu',
   'saanu', 'sanu', 'dasso', 'daso', 'theek hai ji', 'haanji', 'hanji',
-  'viah', 'viyah', 'ticketan', 'bima',
+  'viah', 'viyah', 'ticketan', 'bima', 'layi',
 ];
+
+function hasWordToken(lower: string, token: string): boolean {
+  const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|\\b)${escaped}(?:\\b|$)`).test(lower);
+}
 
 /**
  * Detect explicit language-change intent from a message in any supported language.
@@ -80,10 +85,10 @@ export function detectTravelLanguage(
   let hinglishScore = 0;
 
   for (const token of PUNJABI_ROMAN_MARKERS) {
-    if (lower.includes(token)) romanPaScore += token.includes(' ') ? 2 : 1;
+    if (hasWordToken(lower, token)) romanPaScore += token.includes(' ') ? 2 : 1;
   }
   for (const token of HINDI_ROMAN_MARKERS) {
-    if (lower.includes(token)) hinglishScore += 1;
+    if (hasWordToken(lower, token)) hinglishScore += 1;
   }
 
   if (romanPaScore > 0 && romanPaScore >= hinglishScore) {
@@ -341,3 +346,75 @@ export function getServiceNoticeHeader(serviceId: TravelServiceId, isDemo: boole
   if (!isDemo) return '';
   return `[DEMO MODE — ${serviceId.replace(/_/g, ' ').toUpperCase()} — NO REAL CHARGE OR TICKET]`;
 }
+
+/**
+ * Exact Section 6 welcome copy for first-time customers who have not yet sent
+ * an actionable travel requirement.
+ */
+export const INSTANT_WELCOME_MESSAGE = [
+  'Sat Sri Akal Ji! 🙏 Welcome to Guruji Travel. ✈️',
+  '',
+  'Planning your next journey? Simply tell us where you would like to travel.',
+  '',
+  'You can type your message, send a voice note or complete our quick enquiry form.',
+  '',
+  'English | हिंदी | ਪੰਜਾਬੀ',
+].join('\n');
+
+export const WELCOME_ENTRY_BUTTONS: ReadonlyArray<{ id: string; title: string }> = [
+  { id: 'gt_entry_enquiry', title: 'Quick Travel Enquiry' },
+  { id: 'gt_entry_services', title: 'Explore Services' },
+  { id: 'gt_entry_existing', title: 'Existing Booking' },
+];
+
+/**
+ * Exact Section 13 customer acknowledgements once an actionable lead is saved.
+ * Optional route/service summary is appended strictly from verified customer input
+ * without fabricating prices or promising unconfigured SLAs.
+ */
+export function buildLeadAcknowledgement(args: {
+  language: TravelLanguage;
+  routeLabel?: string | null;
+  travelPeriod?: string | null;
+}): string {
+  const base: Record<TravelLanguage, string> = {
+    en: 'Thank you! 🙏 We have received your travel requirements. Our team will check the best available options and get back to you shortly.',
+    hi: 'धन्यवाद! 🙏 आपकी यात्रा की जानकारी हमें मिल गई है। हमारी टीम आपके लिए सबसे अच्छे उपलब्ध विकल्प चेक करके आपको जानकारी देगी।',
+    pa: 'ਧੰਨਵਾਦ ਜੀ! 🙏 ਤੁਹਾਡੀ ਯਾਤਰਾ ਦੀ ਜਾਣਕਾਰੀ ਸਾਨੂੰ ਮਿਲ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਤੁਹਾਡੇ ਲਈ ਵਧੀਆ ਉਪਲਬਧ ਵਿਕਲਪ ਚੈੱਕ करके ਤੁਹਾਨੂੰ ਜਾਣਕਾਰੀ ਦੇਵੇਗੀ।',
+    hinglish: 'Dhanyawad! 🙏 Aapki travel requirement humein mil gayi hai. Hamari team best available options check karke aapse jald sampark karegi.',
+    roman_pa: 'Dhanvaad ji! 🙏 Tuhadi yatra di jaankari saanu mil gayi hai. Saadi team tuhade layi vadhiya available options check karke jaldi rabta karegi.',
+  };
+
+  // Fix clean Punjabi Gurmukhi orthography (avoid Devanagari word "करके" in pa)
+  base.pa =
+    'ਧੰਨਵਾਦ ਜੀ! 🙏 ਤੁਹਾਡੀ ਯਾਤਰਾ ਦੀ ਜਾਣਕਾਰੀ ਸਾਨੂੰ ਮਿਲ ਗਈ ਹੈ। ਸਾਡੀ ਟੀਮ ਤੁਹਾਡੇ ਲਈ ਵਧੀਆ ਉਪਲਬਧ ਵਿਕਲਪ ਚੈੱਕ ਕਰਕੇ ਤੁਹਾਨੂੰ ਜਾਣਕਾਰੀ ਦੇਵੇਗੀ।';
+
+  const details: string[] = [];
+  if (args.routeLabel) details.push(args.routeLabel);
+  if (args.travelPeriod) details.push(args.travelPeriod);
+  const summarySuffix = details.length > 0 ? `\n\n📌 ${details.join(' • ')}` : '';
+  return `${base[args.language] ?? base.en}${summarySuffix}`;
+}
+
+export function buildSingleClarificationPrompt(language: TravelLanguage): string {
+  const prompts: Record<TravelLanguage, string> = {
+    en: 'Sure, we can help! Could you briefly share what you need (for example: flight route, destination package, visa help, or an existing booking)?',
+    hi: 'ज़रूर, हम मदद कर सकते हैं! कृपया संक्षेप में बताएं कि आपको किस यात्रा सेवा की जानकारी चाहिए (जैसे फ्लाइट रूट, टूर पैकेज, वीज़ा या मौजूदा बुकिंग)?',
+    pa: 'ਜ਼ਰੂਰ ਜੀ! ਕਿਰਪਾ ਕਰਕੇ ਸੰਖੇਪ ਵਿੱਚ ਦੱਸੋ ਤੁਹਾਨੂੰ ਕਿਸ ਚੀਜ਼ ਦੀ ਲੋੜ ਹੈ (ਜਿਵੇਂ ਫਲਾਈਟ, ਟੂਰ ਪੈਕੇਜ, ਵੀਜ਼ਾ ਜਾਂ ਮੌਜੂਦਾ ਬੁਕਿੰਗ)?',
+    hinglish: 'Bilkul! Bas short me batayein aapko kya chahiye (jaise flight route, holiday package, visa help, ya existing booking)?',
+    roman_pa: 'Haanji bilkul! Bas chhota jeha dasso tuhanu ki chahida hai (jiven flight route, package, visa help, ya purani booking)?',
+  };
+  return prompts[language] ?? prompts.en;
+}
+
+export function buildVoiceManualReviewReply(language: TravelLanguage): string {
+  const msgs: Record<TravelLanguage, string> = {
+    en: 'Thank you! 🙏 We received your voice note. Our Guruji Travel specialist is reviewing it and will get back to you shortly.',
+    hi: 'धन्यवाद! 🙏 आपका वॉइस नोट हमें मिल गया है। हमारे ट्रैवल विशेषज्ञ इसे सुनकर आपसे शीघ्र संपर्क करेंगे।',
+    pa: 'ਧੰਨਵਾਦ ਜੀ! 🙏 ਤੁਹਾਡਾ ਵੌਇਸ ਨੋਟ ਸਾਨੂੰ ਮਿਲ ਗਿਆ ਹੈ। ਸਾਡੀ ਟੀਮ ਇਸਨੂੰ ਸੁਣ ਕੇ ਜਲਦੀ ਹੀ ਤੁਹਾਡੇ ਨਾਲ ਸੰਪਰਕ ਕਰੇਗੀ।',
+    hinglish: 'Dhanyawad! 🙏 Aapka voice note mil gaya hai. Hamari team ise sun kar jald aapse contact karegi.',
+    roman_pa: 'Dhanvaad ji! 🙏 Tuhada voice note mil gaya hai. Saadi team is nu sun ke jaldi rabta karegi.',
+  };
+  return msgs[language] ?? msgs.en;
+}
+

@@ -1,0 +1,121 @@
+{
+  "version": "6.0",
+  "routing_model": {
+    "QUICK_ENQUIRY": []
+  },
+  "screens": [
+    {
+      "id": "QUICK_ENQUIRY",
+      "title": "Guruji Travel — Quick Enquiry",
+      "terminal": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "RadioButtonsGroup",
+            "name": "service_category",
+            "label": "What service do you need?",
+            "required": true,
+            "data-source": [
+              {
+                "id": "flight_ticket",
+                "title": "Flight Enquiry"
+              },
+              {
+                "id": "holiday_package",
+                "title": "Holiday Package Enquiry"
+              },
+              {
+                "id": "india_travel",
+                "title": "India Tour Enquiry"
+              },
+              {
+                "id": "hotel_enquiry",
+                "title": "Hotel Enquiry"
+              },
+              {
+                "id": "visa_assistance",
+                "title": "Visa Assistance"
+              },
+              {
+                "id": "existing_booking_support",
+                "title": "Existing Booking Support"
+              },
+              {
+                "id": "general_travel_enquiry",
+                "title": "General Travel Enquiry"
+              }
+            ]
+          },
+          {
+            "type": "Dropdown",
+            "name": "urgency",
+            "label": "Travel timing / priority",
+            "required": false,
+            "data-source": [
+              {
+                "id": "normal",
+                "title": "Planning ahead (Flexible)"
+              },
+              {
+                "id": "urgent",
+                "title": "Urgent / Immediate travel"
+              },
+              {
+                "id": "hot",
+                "title": "Ready to book soon"
+              }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "origin",
+            "label": "Departure city (optional)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "destination",
+            "label": "Destination city / country (optional)",
+            "required": false
+          },
+          {
+            "type": "DatePicker",
+            "name": "travel_date",
+            "label": "Preferred date (optional)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "travel_period",
+            "label": "Flexible timing / month (optional, e.g. January or Flexible)",
+            "required": false
+          },
+          {
+            "type": "TextArea",
+            "name": "requirement_notes",
+            "label": "Requirement or booking ref (optional)",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "Submit Enquiry",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "language": "en",
+                "service_category": "${form.service_category}",
+                "urgency": "${form.urgency}",
+                "origin": "${form.origin}",
+                "destination": "${form.destination}",
+                "travel_date": "${form.travel_date}",
+                "travel_period": "${form.travel_period}",
+                "requirement_notes": "${form.requirement_notes}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

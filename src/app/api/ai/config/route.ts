@@ -49,6 +49,8 @@ export async function GET() {
     const { api_key, embeddings_api_key, ...safe } = data
     if (safe.model?.toLowerCase().startsWith('gemini')) {
       safe.provider = 'gemini'
+    } else if (safe.model?.toLowerCase().startsWith('sarvam')) {
+      safe.provider = 'sarvam'
     }
     return NextResponse.json({
       configured: true,
@@ -81,8 +83,13 @@ export async function POST(request: Request) {
     if (!body || typeof body !== 'object') return bad('Invalid request body')
 
     const provider = body.provider as AiProvider
-    if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'gemini') {
-      return bad('provider must be "openai", "anthropic", or "gemini"')
+    if (
+      provider !== 'openai' &&
+      provider !== 'anthropic' &&
+      provider !== 'gemini' &&
+      provider !== 'sarvam'
+    ) {
+      return bad('provider must be "openai", "anthropic", "gemini", or "sarvam"')
     }
     const model = typeof body.model === 'string' ? body.model.trim() : ''
     if (!model) return bad('model is required')
@@ -135,12 +142,20 @@ export async function POST(request: Request) {
       .eq('account_id', accountId)
       .maybeSingle()
 
+    const sharedSarvamKey =
+      provider === 'sarvam' ? (process.env.SARVAM_API_KEY?.trim() ?? '') : ''
+
     let apiKeyPlain: string
     if (rawKey) {
       apiKeyPlain = rawKey
+    } else if (sharedSarvamKey) {
+      apiKeyPlain = sharedSarvamKey
     } else if (existing?.api_key) {
       try {
-        apiKeyPlain = decrypt(existing.api_key)
+        apiKeyPlain =
+          existing.api_key === '__ENV__' && process.env.SARVAM_API_KEY
+            ? process.env.SARVAM_API_KEY.trim()
+            : decrypt(existing.api_key)
       } catch {
         return bad('Stored API key could not be decrypted — re-enter your key.')
       }
@@ -200,9 +215,13 @@ export async function POST(request: Request) {
       }
     }
 
-    const encryptedKey = rawKey ? encrypt(rawKey) : null
+    const encryptedKey = rawKey
+      ? encrypt(rawKey)
+      : provider === 'sarvam' && sharedSarvamKey && !existing?.api_key
+        ? '__ENV__'
+        : null
     const shared: Record<string, unknown> = {
-      provider: provider === 'gemini' ? 'openai' : provider,
+      provider: provider === 'gemini' || provider === 'sarvam' ? 'openai' : provider,
       model,
       system_prompt: systemPrompt,
       is_active: isActive,

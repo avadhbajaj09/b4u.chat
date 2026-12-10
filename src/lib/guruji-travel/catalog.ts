@@ -440,3 +440,132 @@ export function isServiceOperational(
   }
   return { allowed: true, mode: 'live' };
 }
+
+/**
+ * Verified business details retrieved from https://www.gurujitravel.ca/.
+ * Used strictly as ground-truth context; pricing and live availability are
+ * never fabricated from static copy.
+ */
+export const VERIFIED_GURUJI_WEBSITE_PROFILE = {
+  brandName: 'Guruji Travel',
+  websiteUrl: 'https://www.gurujitravel.ca/',
+  officeAddress: '#Unit 103, 9271 34 Avenue, Edmonton, Alberta, T6E 5T5, Canada',
+  phone: '+1 (780) 263-2221',
+  email: 'info@gurujitravel.ca',
+  verifiedOfferings: [
+    'Flight booking assistance (India–Canada and global airfares)',
+    'Custom holiday and vacation tour packages',
+    'Visa assistance and travel consultancy',
+    'Worldwide hotel accommodations',
+    'Corporate travel bookings',
+    'Destination wedding & group travel coordination',
+  ],
+} as const;
+
+export interface ServiceRegistrySeed {
+  serviceKey: string;
+  title: string;
+  category: string;
+  description: string;
+  verified: boolean;
+  provisional: boolean;
+  enabled: boolean;
+}
+
+/**
+ * Editable tenant service registry distinguishing website-verified offerings
+ * from provisional aggregator categories awaiting explicit owner review.
+ */
+export const DEFAULT_SERVICE_REGISTRY: readonly ServiceRegistrySeed[] = [
+  {
+    serviceKey: 'flight_ticket',
+    title: 'Flight Tickets',
+    category: 'Flights',
+    description: 'India–Canada and international airfare enquiries (custom quoted by our team).',
+    verified: true,
+    provisional: false,
+    enabled: true,
+  },
+  {
+    serviceKey: 'holiday_package',
+    title: 'Holiday Packages',
+    category: 'Packages',
+    description: 'Custom holiday and vacation tour packages.',
+    verified: true,
+    provisional: false,
+    enabled: true,
+  },
+  {
+    serviceKey: 'hotel_enquiry',
+    title: 'Hotel Enquiries',
+    category: 'Stays',
+    description: 'Worldwide hotel reservations and stay options.',
+    verified: true,
+    provisional: false,
+    enabled: true,
+  },
+  {
+    serviceKey: 'visa_assistance',
+    title: 'Visa Assistance',
+    category: 'Visas',
+    description: 'General travel visa guidance and consultancy.',
+    verified: true,
+    provisional: false,
+    enabled: true,
+  },
+  {
+    serviceKey: 'corporate_wedding_travel',
+    title: 'Corporate & Wedding Travel',
+    category: 'Groups',
+    description: 'Corporate bookings and destination wedding travel coordination.',
+    verified: true,
+    provisional: false,
+    enabled: true,
+  },
+  {
+    serviceKey: 'india_travel',
+    title: 'India Travel',
+    category: 'Regional (Provisional)',
+    description: 'Dedicated India travel itineraries and family visit trips.',
+    verified: false,
+    provisional: true,
+    enabled: true,
+  },
+  {
+    serviceKey: 'international_travel',
+    title: 'International Travel',
+    category: 'Global (Provisional)',
+    description: 'Global multi-country routes and vacation requests.',
+    verified: false,
+    provisional: true,
+    enabled: true,
+  },
+  {
+    serviceKey: 'customized_tour',
+    title: 'Customized Tours',
+    category: 'Tours (Provisional)',
+    description: 'Tailor-made travel itineraries built on request.',
+    verified: false,
+    provisional: true,
+    enabled: true,
+  },
+  {
+    serviceKey: 'existing_booking_support',
+    title: 'Existing Booking Support',
+    category: 'Support (Provisional)',
+    description: 'Date changes, cancellations, refunds, and itinerary help.',
+    verified: false,
+    provisional: true,
+    enabled: true,
+  },
+  {
+    serviceKey: 'general_travel_enquiry',
+    title: 'General Travel Enquiries',
+    category: 'General (Provisional)',
+    description: 'Open-ended travel questions routed directly to the owner.',
+    verified: false,
+    provisional: true,
+    enabled: true,
+  },
+];
+

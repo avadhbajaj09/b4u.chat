@@ -14,6 +14,7 @@ export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
   openai: 'gpt-4o-mini',
   anthropic: 'claude-haiku-4-5-20251001',
   gemini: 'gemini-2.5-flash',
+  sarvam: 'sarvam-105b',
 }
 
 /**

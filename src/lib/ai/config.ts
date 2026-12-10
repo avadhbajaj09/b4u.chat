@@ -3,7 +3,7 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import type { AiConfig, AiProvider } from './types'
 
 interface AiConfigRow {
-  provider: 'openai' | 'anthropic'
+  provider: 'openai' | 'anthropic' | 'gemini' | 'sarvam'
   model: string
   api_key: string
   system_prompt: string | null
@@ -69,12 +69,21 @@ export async function loadAiConfig(
     }
   }
 
-  const effectiveProvider = row.model?.toLowerCase().startsWith('gemini') ? 'gemini' : row.provider
+  const effectiveProvider = row.model?.toLowerCase().startsWith('gemini')
+    ? 'gemini'
+    : row.model?.toLowerCase().startsWith('sarvam')
+      ? 'sarvam'
+      : row.provider
+
+  const decryptedKey =
+    row.api_key === '__ENV__' && effectiveProvider === 'sarvam' && process.env.SARVAM_API_KEY
+      ? process.env.SARVAM_API_KEY.trim()
+      : decrypt(row.api_key)
 
   return {
     provider: effectiveProvider as AiProvider,
     model: row.model,
-    apiKey: decrypt(row.api_key),
+    apiKey: decryptedKey,
     systemPrompt: row.system_prompt,
     isActive: row.is_active,
     autoReplyEnabled: row.auto_reply_enabled,

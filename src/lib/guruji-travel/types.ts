@@ -70,11 +70,94 @@ export interface TravelWorkspaceConfig {
   defaultTimezone: string;
   enabled: boolean;
   demoMode: boolean;
+  leadCaptureOnly?: boolean;
+  phase2QuotingEnabled?: boolean;
   voiceRepliesEnabled: boolean;
   supportedLanguages: readonly TravelLanguage[];
   serviceModules: Record<TravelServiceId, { enabled: boolean; demoEnabled: boolean; liveBookingEnabled: boolean }>;
   retentionDays: number;
   caslConsentRequired: boolean;
+}
+
+export type TravelLeadLifecycle =
+  | 'NEW_CONVERSATION'
+  | 'REQUIREMENT_RECEIVED'
+  | 'QUALIFIED'
+  | 'AWAITING_QUOTATION'
+  | 'QUOTATION_SENT'
+  | 'CUSTOMER_INTERESTED'
+  | 'QUOTE_ACCEPTED'
+  | 'PAYMENT_PENDING'
+  | 'PAYMENT_RECEIVED'
+  | 'BOOKING_CONFIRMED'
+  | 'COMPLETED'
+  | 'LOST'
+  | 'CANCELLED';
+
+export type TravelLeadPriority = 'URGENT' | 'HOT' | 'NORMAL' | 'GENERAL';
+
+export type TravelReceivedVia = 'text' | 'voice' | 'flow' | 'button' | 'list';
+
+export interface MetaReferralContext {
+  sourceId?: string | null;
+  sourceType?: string | null;
+  sourceUrl?: string | null;
+  headline?: string | null;
+  body?: string | null;
+  ctwaClid?: string | null;
+  firstContactAt?: string | null;
+  touchpoints?: Array<{
+    sourceId?: string | null;
+    sourceType?: string | null;
+    headline?: string | null;
+    ctwaClid?: string | null;
+    timestamp: string;
+  }>;
+}
+
+export interface TravelCampaignRoute {
+  id?: string;
+  sourceId?: string | null;
+  campaignName: string;
+  headlinePattern?: string | null;
+  defaultService: string;
+  defaultIntent: string;
+  defaultRoute?: string | null;
+  active: boolean;
+}
+
+export interface StructuredTravelRequirement {
+  intent: string;
+  service: string;
+  origin: string | null;
+  destination: string | null;
+  travel_period: string | null;
+  travel_date: string | null;
+  urgency: 'urgent' | 'hot' | 'normal' | 'general';
+  customer_requirement: string;
+  additional_information: string | null;
+  language: TravelLanguage;
+  existing_booking_reference: string | null;
+  requires_owner_action: boolean;
+  confidence: number;
+}
+
+export interface TravelOwnerNotificationSettings {
+  ownerName: string;
+  ownerWhatsappNumber: string;
+  notificationSenderPhoneNumberId?: string | null;
+  notificationLanguage: 'en' | 'hi' | 'pa';
+  notificationTemplateName?: string | null;
+  notifyUrgentOnly: boolean;
+  batchNotifications: boolean;
+  followupEnabled: boolean;
+  followupDelayMinutes: number;
+  sttProvider: 'sarvam' | 'openai' | 'whisper_local';
+  sttModel: string;
+  sttFallbackProvider: 'openai' | 'sarvam' | 'none';
+  aiModel: string;
+  privacyNoticeEnabled: boolean;
+  maxAudioRetentionHours: number;
 }
 
 export interface MultiCitySegment {
@@ -148,8 +231,17 @@ export interface TravelSessionState {
   verifiedBookingRef?: string;
   consentMarketing: boolean;
   optedOut: boolean;
-  sourceChannel: 'whatsapp' | 'ctwa_ad' | 'meta_lead_ad' | 'website_form';
+  sourceChannel: 'whatsapp' | 'ctwa_ad' | 'meta_lead_ad' | 'website_form' | 'google_ad' | 'qr_code';
   adCampaignId?: string;
+  leadCode?: string;
+  lifecycleStage?: TravelLeadLifecycle;
+  priority?: TravelLeadPriority;
+  aiPaused?: boolean;
+  receivedVia?: TravelReceivedVia;
+  referral?: MetaReferralContext;
+  latestRequirement?: StructuredTravelRequirement;
+  welcomedAt?: string;
+  clarificationAsked?: boolean;
   updatedAt: string;
 }
 

@@ -1,0 +1,121 @@
+{
+  "version": "6.0",
+  "routing_model": {
+    "QUICK_ENQUIRY": []
+  },
+  "screens": [
+    {
+      "id": "QUICK_ENQUIRY",
+      "title": "गुरुजी ट्रैवल — त्वरित पूछताछ",
+      "terminal": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "RadioButtonsGroup",
+            "name": "service_category",
+            "label": "आपको कौन-सी सेवा चाहिए?",
+            "required": true,
+            "data-source": [
+              {
+                "id": "flight_ticket",
+                "title": "फ्लाइट पूछताछ"
+              },
+              {
+                "id": "holiday_package",
+                "title": "हॉलिडे पैकेज"
+              },
+              {
+                "id": "india_travel",
+                "title": "इंडिया टूर पूछताछ"
+              },
+              {
+                "id": "hotel_enquiry",
+                "title": "होटल पूछताछ"
+              },
+              {
+                "id": "visa_assistance",
+                "title": "वीज़ा सहायता"
+              },
+              {
+                "id": "existing_booking_support",
+                "title": "मौजूदा बुकिंग सहायता"
+              },
+              {
+                "id": "general_travel_enquiry",
+                "title": "सामान्य यात्रा पूछताछ"
+              }
+            ]
+          },
+          {
+            "type": "Dropdown",
+            "name": "urgency",
+            "label": "यात्रा की प्राथमिकता",
+            "required": false,
+            "data-source": [
+              {
+                "id": "normal",
+                "title": "सामान्य / लचीली तारीख"
+              },
+              {
+                "id": "urgent",
+                "title": "तुरंत यात्रा (Urgent)"
+              },
+              {
+                "id": "hot",
+                "title": "जल्द बुकिंग के लिए तैयार"
+              }
+            ]
+          },
+          {
+            "type": "TextInput",
+            "name": "origin",
+            "label": "प्रस्थान शहर (वैकल्पिक)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "destination",
+            "label": "गंतव्य शहर / देश (वैकल्पिक)",
+            "required": false
+          },
+          {
+            "type": "DatePicker",
+            "name": "travel_date",
+            "label": "पसंदीदा तारीख (वैकल्पिक)",
+            "required": false
+          },
+          {
+            "type": "TextInput",
+            "name": "travel_period",
+            "label": "लचीला समय / महीना (वैकल्पिक, जैसे जनवरी)",
+            "required": false
+          },
+          {
+            "type": "TextArea",
+            "name": "requirement_notes",
+            "label": "अन्य विवरण या बुकिंग नंबर (वैकल्पिक)",
+            "required": false
+          },
+          {
+            "type": "Footer",
+            "label": "अनुरोध भेजें",
+            "on-click-action": {
+              "name": "complete",
+              "payload": {
+                "language": "hi",
+                "service_category": "${form.service_category}",
+                "urgency": "${form.urgency}",
+                "origin": "${form.origin}",
+                "destination": "${form.destination}",
+                "travel_date": "${form.travel_date}",
+                "travel_period": "${form.travel_period}",
+                "requirement_notes": "${form.requirement_notes}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -34,6 +34,7 @@ import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation'
 import { recordDelivery } from '@/lib/woocommerce/cloud'
 import { syncInboundReply, syncDeliveryFailure } from '@/lib/google/sync'
 import { dispatchGurujiTravelInbound } from '@/lib/guruji-travel/runtime'
+import { syncOwnerNotificationStatus } from '@/lib/guruji-travel/notifications'
 import { dispatchGssAdmissionInbound } from '@/lib/gss/runtime'
 
 // The `after()` callback in POST runs within this route's max duration.
@@ -105,6 +106,15 @@ interface WhatsAppMessage {
   button?: { text?: string; payload?: string }
   /** Present when the customer swipe-replies to one of our messages. */
   context?: { id: string }
+  /** Click-to-WhatsApp Ad referral metadata sent by Meta on ad-initiated messages. */
+  referral?: {
+    source_id?: string
+    source_type?: string
+    source_url?: string
+    headline?: string
+    body?: string
+    ctwa_clid?: string
+  }
 }
 
 /** One entry of a failed status's `errors` array, as Meta sends it. */
@@ -641,6 +651,13 @@ async function handleStatusUpdate(status: {
     console.error('Error updating message status:', msgErr)
   }
 
+  await syncOwnerNotificationStatus(
+    supabaseAdmin(),
+    status.id,
+    status.status,
+    failure ? `[${failure.code}] ${failure.title}${failure.details ? ` — ${failure.details}` : ''}` : null,
+  )
+
   // Webhook fan-out for this status change happens at the END of this
   // handler (after the broadcast mirror below), so a slow subscriber
   // endpoint can't delay the broadcast_recipients update.
@@ -1135,6 +1152,25 @@ async function processMessage(
       contentText: interactiveReplyId || contentText || message.text?.body || '',
       mediaId: message.audio?.id,
       accessToken,
+      customerName: contactRecord.name ?? contact?.profile?.name ?? null,
+      customerPhone: contactRecord.phone ?? message.from ?? null,
+      referral: message.referral
+        ? {
+            sourceId: message.referral.source_id ?? null,
+            sourceType: message.referral.source_type ?? null,
+            sourceUrl: message.referral.source_url ?? null,
+            headline: message.referral.headline ?? null,
+            body: message.referral.body ?? null,
+            ctwaClid: message.referral.ctwa_clid ?? null,
+          }
+        : null,
+      nfmReply: message.interactive?.nfm_reply
+        ? {
+            responseJson: message.interactive.nfm_reply.response_json,
+            body: message.interactive.nfm_reply.body,
+            name: message.interactive.nfm_reply.name,
+          }
+        : null,
     })
     travelHandled = travelOutcome.handled
   } catch (err) {
