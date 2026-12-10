@@ -328,6 +328,7 @@ export interface PhoneWebhookConfigInfo {
   verifiedName: string | null
   qualityRating: string | null
   platformType: string | null
+  phoneStatus: string | null
   overrideCallbackUri: string | null
   application: string | null
 }
@@ -342,7 +343,7 @@ export async function getPhoneWebhookConfiguration(args: {
   accessToken: string
 }): Promise<PhoneWebhookConfigInfo | null> {
   const url =
-    `${META_API_BASE}/${args.phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating,platform_type,webhook_configuration`
+    `${META_API_BASE}/${args.phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating,platform_type,status,webhook_configuration`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${args.accessToken}` },
   })
@@ -355,6 +356,7 @@ export async function getPhoneWebhookConfiguration(args: {
     verified_name?: string
     quality_rating?: string
     platform_type?: string
+    status?: string
     webhook_configuration?: {
       override_callback_uri?: string
       application?: string
@@ -366,6 +368,7 @@ export async function getPhoneWebhookConfiguration(args: {
     verifiedName: data.verified_name ?? null,
     qualityRating: data.quality_rating ?? null,
     platformType: data.platform_type ?? null,
+    phoneStatus: data.status ?? null,
     overrideCallbackUri: data.webhook_configuration?.override_callback_uri ?? null,
     application: data.webhook_configuration?.application ?? null,
   }

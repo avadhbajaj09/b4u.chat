@@ -206,6 +206,7 @@ async function runAccountHealthDiagnostics(accountId: string) {
       verifiedName: phoneWebhookConfig?.verifiedName ?? null,
       qualityRating: phoneWebhookConfig?.qualityRating ?? null,
       platformType: phoneWebhookConfig?.platformType ?? null,
+      phoneStatus: phoneWebhookConfig?.phoneStatus ?? null,
       phoneWebhookOverride: phoneWebhookConfig?.overrideCallbackUri ?? null,
       tokenAppId: tokenMetadata?.appId ?? null,
       tokenAppName: tokenMetadata?.application ?? null,
@@ -294,13 +295,25 @@ export async function POST(request: Request) {
       process.env.WHATSAPP_VERIFY_TOKEN?.trim() ||
       undefined;
 
-    await subscribeWabaToApp({
-      wabaId: config.waba_id,
-      accessToken,
-      ...(body.overrideCallbackUri
-        ? { overrideCallbackUri: body.overrideCallbackUri, verifyToken }
-        : {}),
-    });
+    try {
+      await subscribeWabaToApp({
+        wabaId: config.waba_id,
+        accessToken,
+        ...(body.overrideCallbackUri
+          ? { overrideCallbackUri: body.overrideCallbackUri, verifyToken }
+          : {}),
+      });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Failed to update WABA subscription with Meta.',
+        },
+        { status: 502 },
+      );
+    }
 
     const nowIso = new Date().toISOString();
     await db
@@ -320,32 +333,44 @@ export async function POST(request: Request) {
     const cleanTo = (body.to ?? '').replace(/\D/g, '');
     if (cleanTo.length < 8) {
       return NextResponse.json(
-        { error: 'Provide an explicit authorized test phone number in `to`.' },
+        { error: 'Provide an explicit authorized test phone number in `to` (with country code, e.g. 918878933778).' },
         { status: 400 },
       );
     }
 
     const started = Date.now();
-    const res = body.templateName
-      ? await sendTemplateMessage({
-          phoneNumberId: config.phone_number_id,
-          accessToken,
-          to: cleanTo,
-          templateName: body.templateName,
-          language: body.language || 'en_US',
-        })
-      : await sendTextMessage({
-          phoneNumberId: config.phone_number_id,
-          accessToken,
-          to: cleanTo,
-          text: `B4U-DIAGNOSTIC-${Date.now()}: Reply to this message to verify inbound webhook delivery.`,
-        });
+    try {
+      const res = body.templateName
+        ? await sendTemplateMessage({
+            phoneNumberId: config.phone_number_id,
+            accessToken,
+            to: cleanTo,
+            templateName: body.templateName,
+            language: body.language || 'en_US',
+          })
+        : await sendTextMessage({
+            phoneNumberId: config.phone_number_id,
+            accessToken,
+            to: cleanTo,
+            text: `B4U-DIAGNOSTIC-${Date.now()}: Reply to this message to verify inbound webhook delivery.`,
+          });
 
-    return NextResponse.json({
-      sent: true,
-      messageId: res.messageId,
-      latencyMs: Date.now() - started,
-    });
+      return NextResponse.json({
+        sent: true,
+        messageId: res.messageId,
+        latencyMs: Date.now() - started,
+      });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Meta rejected the diagnostic test message.',
+        },
+        { status: 400 },
+      );
+    }
   }
 
   return NextResponse.json({ error: 'Unsupported action' }, { status: 400 });

@@ -81,8 +81,9 @@ function callbackMatchesExpectedHost(
   if (!uri || !uri.trim()) return true;
   try {
     const parsed = new URL(uri.trim());
+    const normalize = (h: string) => h.toLowerCase().replace(/^www\./, '');
     return (
-      parsed.hostname.toLowerCase() === expectedHost.toLowerCase() &&
+      normalize(parsed.hostname) === normalize(expectedHost) &&
       parsed.pathname.includes('/api/whatsapp/webhook')
     );
   } catch {

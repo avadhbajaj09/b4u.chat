@@ -25,6 +25,7 @@ function healthyInput(
       verifiedName: 'Gokuldas Public school',
       qualityRating: 'GREEN',
       platformType: 'CLOUD_API',
+      phoneStatus: 'CONNECTED',
       overrideCallbackUri: null,
       application: null,
     },
@@ -82,6 +83,7 @@ describe('evaluateWhatsAppConnectionHealth', () => {
           verifiedName: 'Maruti Cab',
           qualityRating: 'GREEN',
           platformType: 'CLOUD_API',
+          phoneStatus: 'CONNECTED',
           overrideCallbackUri: 'https://shikhabajaj.online/api/whatsapp/webhook',
           application: null,
         },
@@ -181,5 +183,21 @@ describe('evaluateWhatsAppConnectionHealth', () => {
     );
     expect(unconfigured.status).toBe('action_required');
     expect(unconfigured.onboardingStage).toBe('not_connected');
+
+    const wwwOverride = evaluateWhatsAppConnectionHealth(
+      healthyInput({
+        subscribedApps: [
+          {
+            whatsapp_business_api_data: {
+              id: '1543169234022851',
+              name: 'b4u.chat',
+            },
+            override_callback_uri: 'https://www.b4u.chat/api/whatsapp/webhook',
+          },
+        ],
+      }),
+    );
+    expect(wwwOverride.status).toBe('healthy');
+    expect(wwwOverride.checks.webhookRoutingClean).toBe(true);
   });
 });

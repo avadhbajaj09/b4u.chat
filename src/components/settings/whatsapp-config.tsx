@@ -163,9 +163,12 @@ export function WhatsAppConfig() {
       displayPhoneNumber: string | null;
       verifiedName: string | null;
       qualityRating: string | null;
+      platformType?: string | null;
+      phoneStatus?: string | null;
       phoneWebhookOverride: string | null;
       tokenAppId: string | null;
       tokenAppName: string | null;
+      tokenScopes?: string[];
       lastInboundAt: string | null;
       lastOutboundAt: string | null;
       lastFailedReason: string | null;
@@ -501,7 +504,6 @@ export function WhatsAppConfig() {
         body: JSON.stringify({
           action: 'repair_subscription',
           confirm: true,
-          overrideCallbackUri: webhookUrl || 'https://b4u.chat/api/whatsapp/webhook',
         }),
       });
       const data = await res.json();
@@ -975,6 +977,9 @@ export function WhatsAppConfig() {
                         Token App: <code>{healthReport.details.tokenAppName ?? 'Unknown'} ({healthReport.details.tokenAppId ?? '?'})</code> · Expected App: <code>{healthReport.details.expectedAppId ?? '?'}</code>
                       </div>
                       <div>
+                        Platform Type: <code>{healthReport.details.platformType ?? 'Unknown'}</code> · Phone Status: <code>{healthReport.details.phoneStatus ?? 'Unknown'}</code>
+                      </div>
+                      <div>
                         Level 1 Phone Override: <code>{healthReport.details.phoneWebhookOverride ?? 'None'}</code>
                       </div>
                       <div>
@@ -990,6 +995,11 @@ export function WhatsAppConfig() {
                       <div>
                         Last Inbound: <code>{healthReport.details.lastInboundAt ?? 'None recorded'}</code> · Last Outbound: <code>{healthReport.details.lastOutboundAt ?? 'None recorded'}</code>
                       </div>
+                      {healthReport.details.lastFailedReason && (
+                        <div className="text-red-400">
+                          Last Delivery Error: <code>{healthReport.details.lastFailedReason}</code>
+                        </div>
+                      )}
                     </div>
                   )}
                   {healthReport.evaluation.issues.length > 0 && (
