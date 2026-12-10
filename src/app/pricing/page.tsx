@@ -6,7 +6,7 @@ import { FadeUp } from '@/components/motion/primitives';
 export const metadata: Metadata = {
   title: 'Pricing — 14 Days Free, Then 6 Months or 1 Year',
   description:
-    'Start with a 14-day free trial on B4U.chat. After that, choose $80 USD for 6 months or $120 USD for 1 year with 0% Meta API markup. Pay via Bank Transfer or UPI.',
+    'Start with a 14-day free trial on B4U.chat. After that, choose $80 USD for 6 months or $100 USD for 1 year with 0% Meta API markup. Pay via Bank Transfer or UPI.',
   alternates: { canonical: '/pricing' },
 };
 
@@ -27,7 +27,7 @@ const FAQ_JSON_LD = {
       name: 'How long is the free trial and what are the plans?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'You get 14 days free to start. After the trial, only two plans are offered: $80 USD for 6 months or $120 USD for 1 year, payable via Bank Transfer or UPI.',
+        text: 'You get 14 days free to start. After the trial, only two plans are offered: $80 USD for 6 months or $100 USD for 1 year, payable via Bank Transfer or UPI.',
       },
     },
   ],
@@ -53,7 +53,7 @@ export default function PricingPage() {
               Simple 6-month and 1-year plans
             </h1>
             <p className="mt-4 text-base text-slate-600 sm:text-lg">
-              Try everything free for 14 days. After that, continue for $80 USD (6 months) or $120 USD (1 year) via Bank Transfer or UPI.
+              Try everything free for 14 days. After that, continue for $80 USD (6 months) or $100 USD (1 year) via Bank Transfer or UPI.
             </p>
           </FadeUp>
         </div>

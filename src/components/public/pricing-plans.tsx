@@ -33,11 +33,11 @@ const PRICING_PLANS: readonly PricingPlan[] = [
   },
   {
     id: 'one-year',
-    badge: 'Best Value • Save $40',
+    badge: 'Best Value • Save $60',
     name: 'Annual Plan (1 Year)',
-    priceUsd: 120,
+    priceUsd: 100,
     billingCycle: 'USD / year',
-    summary: '14 days free, then $120 USD for 1 full year of uninterrupted access.',
+    summary: '14 days free, then $100 USD for 1 full year of uninterrupted access.',
     highlighted: true,
     features: PLAN_FEATURES,
   },
@@ -67,7 +67,7 @@ interface PricingPlansSectionProps {
 
 /**
  * Shared public pricing block featuring strictly the 6-month ($80 USD) and
- * 1-year ($120 USD) plans after a 14-day free trial, with only Bank Transfer
+ * 1-year ($100 USD) plans after a 14-day free trial, with only Bank Transfer
  * and UPI listed as payment methods.
  */
 export function PricingPlansSection({ showHeader = true, id = 'pricing' }: PricingPlansSectionProps) {
@@ -83,7 +83,7 @@ export function PricingPlansSection({ showHeader = true, id = 'pricing' }: Prici
               Simple pricing for <span className="text-[#5E4BF4]">6 months or 1 year</span>
             </h2>
             <p className="mt-3 text-base text-slate-600">
-              Start with 14 days free. After your trial, pay $80 USD for 6 months or $120 USD for 1 year.
+              Start with 14 days free. After your trial, pay $80 USD for 6 months or $100 USD for 1 year.
             </p>
           </FadeUp>
         ) : null}

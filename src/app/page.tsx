@@ -360,7 +360,7 @@ export default function LandingPage() {
       {/* ── AI Suite: Meet Your AI Team for WhatsApp Marketing ────────── */}
       <AiSuiteSection />
 
-      {/* ── Pricing: 14 Days Free, 6 Months ($80) & 1 Year ($120) ──────── */}
+      {/* ── Pricing: 14 Days Free, 6 Months ($80) & 1 Year ($100) ──────── */}
       <PricingPlansSection showHeader id="pricing" />
 
       {/* ── Start with a 14-day free trial / Go live in 3 steps ────────── */}
@@ -372,7 +372,7 @@ export default function LandingPage() {
                 Start with a 14-day free trial.
               </h2>
               <p className="mt-2 text-sm text-slate-600">
-                No credit card required. Try B4U.chat free for 14 days — then $80 USD for 6 months or $120 USD for 1 year via Bank Transfer or UPI.
+                No credit card required. Try B4U.chat free for 14 days — then $80 USD for 6 months or $100 USD for 1 year via Bank Transfer or UPI.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Link

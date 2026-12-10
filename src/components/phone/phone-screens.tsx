@@ -252,7 +252,7 @@ export function B4uPhoneScreen({ screen }: { screen: PhoneScreenId }) {
                 <p className="text-[10px] text-emerald-400">Webhook verified</p>
               </div>
             </div>
-            <span className="font-bold text-white">₹999</span>
+            <span className="font-bold text-white">$100 USD</span>
           </div>
         )}
 

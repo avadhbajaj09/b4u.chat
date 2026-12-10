@@ -10,6 +10,7 @@ import {
   FloatingCard,
   RolloverButton,
 } from '@/components/motion/primitives';
+import { PricingPlansSection } from '@/components/public/pricing-plans';
 import { StatusBadge } from '@/components/public/status-badge';
 import { PRODUCT_MODULES } from '@/lib/registry';
 import { cn } from '@/lib/utils';
@@ -131,87 +132,8 @@ export function ClosingSections() {
         </div>
       </section>
 
-      {/* ── Section 12: Pricing Preview ────────────────────────────────── */}
-      <section id="pricing" className="bg-[#F6F5F3] py-20 sm:py-28">
-        <div className="mx-auto max-w-[1140px] px-4 sm:px-6 lg:px-8">
-          <FadeUp className="mx-auto max-w-3xl text-center">
-            <span className="inline-flex items-center rounded-full border border-[#E6E0D9] bg-white px-3.5 py-1 text-xs font-semibold text-[#237B4B]">
-              0% Meta WhatsApp API Markup
-            </span>
-            <h2
-              className="mt-4 font-display font-bold tracking-[-0.03em] text-[#121212]"
-              style={{ fontSize: 'clamp(2.25rem, 4.4vw, 3.85rem)', lineHeight: 1.08 }}
-            >
-              Transparent pricing. Zero message markups.
-            </h2>
-            <p className="mt-3 text-base text-[#5C554F]">
-              Start with a 7-day free trial and pay Meta conversation rates directly.
-            </p>
-          </FadeUp>
-
-          <div className="mt-12 grid gap-6 lg:grid-cols-2">
-            <div className="flex flex-col rounded-[28px] border-2 border-[#C34B0B] bg-white p-8 shadow-[0_20px_50px_rgba(195,75,11,0.1)]">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#C34B0B]">
-                All-in-One Growth Plan
-              </span>
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="font-display text-5xl font-bold text-[#121212]">₹999</span>
-                <span className="text-sm text-[#5C554F]">/ month</span>
-              </div>
-              <p className="mt-2 text-sm text-[#5C554F]">
-                Complete workspace access for WhatsApp Cloud API, Inbox, AI Agents, Flows, CRM &amp; Campaigns.
-              </p>
-              <ul className="mt-6 space-y-2.5 text-sm text-[#121212]">
-                {[
-                  '0% Markup on Meta WhatsApp Cloud API rates',
-                  'Multi-agent Inbox & RBAC team permissions',
-                  'AI Agents, Knowledge Base & Playground',
-                  'Visual Flow Builder & Scheduled Broadcasts',
-                  'REST API (/api/v1), Webhooks & Official MCP Server',
-                ].map((f) => (
-                  <li key={f} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 shrink-0 text-[#237B4B]" />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-8">
-                <RolloverButton href="/signup" variant="primary" className="w-full">
-                  Start 7-day free trial <ArrowRight className="size-4" />
-                </RolloverButton>
-              </div>
-            </div>
-
-            <div className="flex flex-col rounded-[28px] border border-[#E6E0D9] bg-white p-8">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#5C554F]">
-                Agency &amp; Enterprise
-              </span>
-              <div className="mt-4 font-display text-4xl font-bold text-[#121212]">Custom</div>
-              <p className="mt-2 text-sm text-[#5C554F]">
-                Tailored for multi-workspace agencies, high-volume brands, and dedicated onboarding.
-              </p>
-              <ul className="mt-6 space-y-2.5 text-sm text-[#121212]">
-                {[
-                  'Isolated client workspaces with RBAC',
-                  'Custom API & MCP workflow guidance',
-                  'Self-hosted Docker / Hostinger deployment support',
-                  'Dedicated technical onboarding',
-                ].map((f) => (
-                  <li key={f} className="flex items-start gap-2.5">
-                    <Check className="mt-0.5 size-4 shrink-0 text-[#237B4B]" />
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-auto pt-8">
-                <RolloverButton href="/contact" variant="dark" className="w-full">
-                  Contact Sales
-                </RolloverButton>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* ── Section 12: Pricing (Canonical $80 / 6m & $100 / 1y Plans) ─── */}
+      <PricingPlansSection showHeader id="pricing" />
 
       {/* ── Section 13: FAQs ───────────────────────────────────────────── */}
       <section className="bg-[#F6F5F3] pb-24 pt-6 sm:pb-32">

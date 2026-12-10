@@ -182,7 +182,7 @@ const FAQS = [
   },
   {
     q: 'How much does B4U.chat cost?',
-    a: 'Start with a 14-day free trial. After that, choose $80 USD for 6 months or $120 USD for 1 year, with 0% markup on Meta WhatsApp API conversation charges. Only two payment methods are accepted: Bank Transfer and UPI.',
+    a: 'Start with a 14-day free trial. After that, choose $80 USD for 6 months or $100 USD for 1 year, with 0% markup on Meta WhatsApp API conversation charges. Only two payment methods are accepted: Bank Transfer and UPI.',
   },
   {
     q: 'How do I get the WhatsApp Business API?',

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   CreditCard,
   FileText,
-  Loader2,
   PlugZap,
   Sparkles,
 } from 'lucide-react';
@@ -23,7 +22,6 @@ export function WhatsAppBilling() {
     Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY),
   );
   const [openStripeModal, setOpenStripeModal] = useState(false);
-  const [quickPaying, setQuickPaying] = useState(false);
 
   const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '';
   const isTestMode = publishableKey.startsWith('pk_test_');
@@ -79,29 +77,6 @@ export function WhatsAppBilling() {
     }
   }, [publishableKey]);
 
-  async function handlePlanCheckout(amount: number) {
-    setQuickPaying(true);
-    try {
-      const res = await fetch('/api/wallet/stripe-checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Could not start Stripe Checkout');
-      }
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error('Stripe Checkout URL missing');
-      }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Stripe payment failed');
-      setQuickPaying(false);
-    }
-  }
-
   return (
     <div className="space-y-6">
       {/* ── B4U.chat Plan & Stripe Checkout Card ────────────────────────── */}
@@ -137,36 +112,24 @@ export function WhatsAppBilling() {
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-6">
           <div className="space-y-1">
             <p className="text-sm font-semibold text-foreground">
-              All-in-One Growth Plan (₹999/month) &amp; Custom Top-ups
+              Workspace Plans ($80 USD / 6 months &bull; $100 USD / 1 year) &amp; Custom Top-ups
             </p>
             <p className="text-xs text-muted-foreground">
-              Instant checkout secured by Stripe. International cards and wallets supported with 0% Meta API markup.
+              14-day free trial included. Add workspace credits or settle plan renewals with 0% Meta API markup.
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <Button
               type="button"
-              onClick={() => handlePlanCheckout(999)}
-              disabled={quickPaying || !stripeConfigured}
-              className="bg-[#5E4BF4] text-white hover:bg-[#4E3CE0]"
-            >
-              {quickPaying ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                  Redirecting…
-                </>
-              ) : (
-                'Pay ₹999 with Stripe'
-              )}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
               onClick={() => setOpenStripeModal(true)}
               disabled={!stripeConfigured}
+              className="bg-[#5E4BF4] text-white hover:bg-[#4E3CE0]"
             >
-              Custom Amount
+              Top Up Credits
             </Button>
+            <Link href="/pricing" className={buttonVariants({ variant: 'outline' })}>
+              View Plans
+            </Link>
           </div>
         </div>
       </section>
