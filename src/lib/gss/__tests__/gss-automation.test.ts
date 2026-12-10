@@ -5,6 +5,7 @@ import {
   GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK,
   GSS_KNOWLEDGE_SEED,
   GSS_MEDIA_ASSETS_SEED,
+  GSS_SKATING_ACADEMY_TEMPLATE,
 } from '../constants';
 import {
   createInitialGssState,
@@ -571,5 +572,30 @@ describe('Phase 23–29: Compliance, Tenant Isolation, Opt-Outs, Timeouts & Reco
     });
     expect(mismatch.authorized).toBe(false);
     expect(mismatch.reason).toContain(GSS_ACCOUNT_TARGET.accountEmail);
+  });
+
+  it('builds a valid Meta UTILITY Hindi template with image header and 3 buttons for GPS Skating Academy', () => {
+    expect(() => validateTemplatePayload(GSS_SKATING_ACADEMY_TEMPLATE)).not.toThrow();
+    const metaPayload = buildMetaTemplatePayload(GSS_SKATING_ACADEMY_TEMPLATE);
+    expect(metaPayload.name).toBe('gps_skating_academy_notice');
+    expect(metaPayload.category).toBe('UTILITY');
+    expect(metaPayload.language).toBe('hi');
+    const header = metaPayload.components.find((c) => c.type === 'HEADER');
+    expect(header?.format).toBe('IMAGE');
+    const buttonsComp = metaPayload.components.find((c) => c.type === 'BUTTONS');
+    expect(buttonsComp?.buttons).toHaveLength(3);
+    expect(buttonsComp?.buttons?.[0]).toEqual({
+      type: 'QUICK_REPLY',
+      text: 'रजिस्ट्रेशन करें',
+    });
+    expect(buttonsComp?.buttons?.[1]).toEqual({
+      type: 'QUICK_REPLY',
+      text: 'फीस की जानकारी',
+    });
+    expect(buttonsComp?.buttons?.[2]).toEqual({
+      type: 'PHONE_NUMBER',
+      text: 'कोच से संपर्क करें',
+      phone_number: '+917697691157',
+    });
   });
 });

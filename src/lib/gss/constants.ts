@@ -340,6 +340,41 @@ export const GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK: TemplatePayload = {
   ],
 };
 
+export const GSS_SKATING_TEMPLATE_NAME = 'gps_skating_academy_notice';
+
+export const GSS_SKATING_ACADEMY_TEMPLATE: TemplatePayload = {
+  name: GSS_SKATING_TEMPLATE_NAME,
+  category: 'Utility',
+  language: 'hi',
+  header_type: 'image',
+  header_media_url: 'https://b4u.chat/images/gss/gps-skating-academy.jpg',
+  body_text: [
+    'प्रिय अभिभावकगण, नमस्कार!',
+    '',
+    'गोकुलदास स्केटिंग अकादमी के संबंध में आपके द्वारा मांगी गई जानकारी निम्नानुसार है।',
+    '',
+    '*आयु वर्ग:* 4 से 18 वर्ष',
+    '',
+    '*बिगिनर बैच:* शाम 4:30 से 6:00 बजे तक',
+    '',
+    '*एडवांस बैच:* शाम 5:30 से 7:00 बजे तक',
+    '',
+    '*प्रशिक्षण स्थल:* गोकुलदास पब्लिक स्कूल परिसर',
+    '',
+    'फीस, प्रशिक्षण एवं स्केटिंग उपकरणों से संबंधित जानकारी के लिए नीचे दिए गए विकल्प का उपयोग करें।',
+    '',
+    'सादर,',
+    'अमन निगोले | स्केटिंग कोच',
+    'संपर्क: 7697691157',
+  ].join('\n'),
+  footer_text: 'गोकुलदास पब्लिक स्कूल',
+  buttons: [
+    { type: 'QUICK_REPLY', text: 'रजिस्ट्रेशन करें' },
+    { type: 'QUICK_REPLY', text: 'फीस की जानकारी' },
+    { type: 'PHONE_NUMBER', text: 'कोच से संपर्क करें', phone_number: '+917697691157' },
+  ],
+};
+
 export const GSS_BUTTON_PAYLOAD_MAP = {
   // Initial Template
   gss27_applied_hi: 'Flow A (Hindi) — Application Submitted -> Node A1',

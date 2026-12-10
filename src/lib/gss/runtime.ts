@@ -27,6 +27,8 @@ import {
   GSS_PIPELINE_NAME,
   GSS_PIPELINE_STAGES,
   GSS_SCORING_WEIGHTS,
+  GSS_SKATING_ACADEMY_TEMPLATE,
+  GSS_SKATING_TEMPLATE_NAME,
   GSS_STAGE_COLORS,
   GSS_TAGS,
 } from './constants';
@@ -593,15 +595,16 @@ export async function provisionGssWorkspace(
     ])
     .maybeSingle();
 
+  const existingPrimaryStatusUpper = String(existingTpl?.status ?? '').toUpperCase();
   if (
     existingTpl?.id &&
     !(
       args.submitTemplateToMeta &&
-      (existingTpl.status === 'Draft' || existingTpl.status === 'Rejected')
+      (existingPrimaryStatusUpper === 'DRAFT' || existingPrimaryStatusUpper === 'REJECTED')
     )
   ) {
     templateId = existingTpl.id;
-    templateStatus = existingTpl.status ?? 'Draft';
+    templateStatus = existingTpl.status ?? 'DRAFT';
   } else if (args.submitTemplateToMeta) {
     const primaryRes = await submitAccountTemplate(
       db,
@@ -684,11 +687,74 @@ export async function provisionGssWorkspace(
         body_text: GSS_INITIAL_TEMPLATE_PRIMARY.body_text,
         footer_text: GSS_INITIAL_TEMPLATE_PRIMARY.footer_text,
         buttons: GSS_INITIAL_TEMPLATE_PRIMARY.buttons,
-        status: 'Draft',
+        status: 'DRAFT',
       })
       .select('id')
       .single();
     templateId = draftTpl?.id ?? null;
+  }
+
+  // 12b) GPS Skating Academy Notice Template (Utility + Banner Image + 3 Buttons)
+  let skatingTemplateId: string | null = null;
+  let skatingTemplateStatus = 'DRAFT';
+  let skatingTemplateSubmissionError: string | null = null;
+
+  const { data: existingSkatingTpl } = await db
+    .from('message_templates')
+    .select('id, status')
+    .eq('account_id', args.accountId)
+    .eq('name', GSS_SKATING_TEMPLATE_NAME)
+    .maybeSingle();
+
+  const existingSkatingStatusUpper = String(existingSkatingTpl?.status ?? '').toUpperCase();
+  if (
+    existingSkatingTpl?.id &&
+    !(
+      args.submitTemplateToMeta &&
+      (existingSkatingStatusUpper === 'DRAFT' || existingSkatingStatusUpper === 'REJECTED')
+    )
+  ) {
+    skatingTemplateId = existingSkatingTpl.id;
+    skatingTemplateStatus = existingSkatingTpl.status ?? 'DRAFT';
+  } else if (args.submitTemplateToMeta) {
+    const skatingRes = await submitAccountTemplate(
+      db,
+      args.accountId,
+      authCheck.userId,
+      GSS_SKATING_ACADEMY_TEMPLATE,
+    );
+    if (skatingRes.ok) {
+      const json = (await skatingRes.json()) as {
+        template?: { id?: string; status?: string };
+      };
+      skatingTemplateId = json.template?.id ?? null;
+      skatingTemplateStatus = json.template?.status ?? 'PENDING';
+    } else {
+      const errJson = (await skatingRes.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      skatingTemplateSubmissionError =
+        errJson.error ?? 'GPS Skating Academy template submit failed';
+    }
+  } else {
+    const { data: draftSkatingTpl } = await db
+      .from('message_templates')
+      .insert({
+        account_id: args.accountId,
+        user_id: authCheck.userId,
+        name: GSS_SKATING_ACADEMY_TEMPLATE.name,
+        category: GSS_SKATING_ACADEMY_TEMPLATE.category,
+        language: GSS_SKATING_ACADEMY_TEMPLATE.language,
+        header_type: GSS_SKATING_ACADEMY_TEMPLATE.header_type,
+        header_media_url: GSS_SKATING_ACADEMY_TEMPLATE.header_media_url,
+        body_text: GSS_SKATING_ACADEMY_TEMPLATE.body_text,
+        footer_text: GSS_SKATING_ACADEMY_TEMPLATE.footer_text,
+        buttons: GSS_SKATING_ACADEMY_TEMPLATE.buttons,
+        status: 'DRAFT',
+      })
+      .select('id')
+      .single();
+    skatingTemplateId = draftSkatingTpl?.id ?? null;
   }
 
   // 13) Draft Campaign
@@ -726,6 +792,9 @@ export async function provisionGssWorkspace(
     templateStatus,
     templateFallbackUsed,
     templateSubmissionError,
+    skatingTemplateId,
+    skatingTemplateStatus,
+    skatingTemplateSubmissionError,
   };
 }
 

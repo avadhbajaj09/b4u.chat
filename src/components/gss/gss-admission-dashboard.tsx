@@ -178,10 +178,14 @@ export function GssAdmissionDashboard() {
       }
       if (json.templateSubmissionError) {
         toast.error(`Template submit error: ${json.templateSubmissionError}`);
+      } else if (json.skatingTemplateSubmissionError) {
+        toast.error(
+          `Skating template submit error: ${json.skatingTemplateSubmissionError}`,
+        );
       } else {
         toast.success(
           submitTemplateToMeta
-            ? `Provisioned & template status: ${json.templateStatus}${json.templateFallbackUsed ? ' (2-button fallback)' : ''}`
+            ? `Provisioned · AISSEE: ${json.templateStatus}${json.templateFallbackUsed ? ' (2-button fallback)' : ''} · Skating: ${json.skatingTemplateStatus ?? 'Draft'}`
             : 'GSS workspace provisioned safely in draft mode',
         );
       }
