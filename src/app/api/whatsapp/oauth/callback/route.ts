@@ -2,7 +2,12 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { subscribeWabaToApp } from '@/lib/whatsapp/meta-api';
+import {
+  getPhoneWebhookConfiguration,
+  getSubscribedApps,
+  subscribeWabaToApp,
+} from '@/lib/whatsapp/meta-api';
+import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing';
 
 export const dynamic = 'force-dynamic';
 
@@ -471,17 +476,39 @@ async function completeOAuthOnboarding(params: {
     return { success: false, error: 'No phone number found under the connected WhatsApp Business Account' };
   }
 
-  // 4. Subscribe the client's WABA to our Meta App
+  // 4. Subscribe the client's WABA to our Meta App (DO NOT swallow errors)
+  let subscribedAppsAt: string | null = null;
+  let onboardingWarning: string | null = null;
   try {
     await subscribeWabaToApp({ wabaId, accessToken });
-    console.log(`[OAuth Onboarding] Successfully subscribed WABA ${wabaId} to app`);
+    const subs = await getSubscribedApps({ wabaId, accessToken }).catch(() => []);
+    const subState = appSubscriptionState(subs, META_APP_ID || null);
+    if (subState.appIdMatch === false) {
+      onboardingWarning = `WABA subscribed under a different app instead of ${META_APP_ID}.`;
+    } else {
+      subscribedAppsAt = new Date().toISOString();
+    }
   } catch (subErr) {
-    console.warn(`[OAuth Onboarding] Webhook subscription warning for WABA ${wabaId}:`, subErr);
+    onboardingWarning = `WABA webhook subscription failed: ${subErr instanceof Error ? subErr.message : String(subErr)}`;
+    console.error(`[OAuth Onboarding] WABA ${wabaId} subscription failed:`, subErr);
+  }
+
+  // Check Level 1 phone webhook override before marking inbound verified
+  const phoneWebhook = await getPhoneWebhookConfiguration({
+    phoneNumberId,
+    accessToken,
+  }).catch(() => null);
+  if (
+    phoneWebhook?.overrideCallbackUri &&
+    !phoneWebhook.overrideCallbackUri.includes('b4u.chat/api/whatsapp/webhook')
+  ) {
+    onboardingWarning = `Phone has webhook_configuration override pointing to "${phoneWebhook.overrideCallbackUri}".`;
   }
 
   // 5. Encrypt token and upsert into whatsapp_config table
   const encryptedToken = encrypt(accessToken);
-  const verifyToken = encrypt(process.env.WHATSAPP_VERIFY_TOKEN!.trim());
+  const rawVerify = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+  const verifyToken = rawVerify ? encrypt(rawVerify) : null;
 
   const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabaseClient;
   if (!db) {
@@ -508,15 +535,18 @@ async function completeOAuthOnboarding(params: {
     console.warn('[OAuth Onboarding] Claimed check notice:', claimErr);
   }
 
+  const subscriptionSucceeded = Boolean(subscribedAppsAt) && !onboardingWarning;
   const rowData: Record<string, any> = {
     account_id: accountId,
     phone_number_id: phoneNumberId,
     waba_id: wabaId,
     access_token: encryptedToken,
     verify_token: verifyToken,
-    status: 'connected',
-    registered_at: new Date().toISOString(),
-    connected_at: new Date().toISOString(),
+    status: subscriptionSucceeded ? 'connected' : 'disconnected',
+    registered_at: null, // Only stamped after /register or Connection Health verification passes
+    subscribed_apps_at: subscribedAppsAt,
+    last_registration_error: onboardingWarning,
+    connected_at: subscriptionSucceeded ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
   };
   if (userId) {
@@ -530,6 +560,15 @@ async function completeOAuthOnboarding(params: {
   if (upsertErr) {
     console.error('[OAuth Onboarding] DB Upsert error:', upsertErr);
     return { success: false, error: `Failed to save configuration: ${upsertErr.message}` };
+  }
+
+  if (!subscriptionSucceeded) {
+    return {
+      success: false,
+      error: onboardingWarning || 'Failed to subscribe WABA webhooks during Embedded Signup.',
+      wabaId,
+      phoneNumberId,
+    };
   }
 
   return { success: true, wabaId, phoneNumberId };

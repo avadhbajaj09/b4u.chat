@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import {
+  debugMetaAccessToken,
+  getPhoneWebhookConfiguration,
   getSubscribedApps,
   listWabaPhoneNumbers,
   registerPhoneNumber,
@@ -490,17 +492,10 @@ export async function POST(request: Request) {
     const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
     if (needsRegistration) {
       if (!pin) {
-        // No PIN provided. Meta TEST numbers (Developer Console) are
-        // pre-registered by Meta and expose no two-step verification
-        // PIN to set, so requiring one made them impossible to connect
-        // (issue #242). The /register + PIN step only matters for
-        // production numbers under a shared WABA (issue #136), so treat
-        // it as best-effort: skip it, save the (already Meta-verified)
-        // credentials as connected, and leave registered_at null. The
-        // UI surfaces a separate "Not registered" banner with a path to
-        // add a PIN later for users who do need inbound webhook routing.
+        // Leave registered_at NULL when PIN is omitted so the UI never
+        // falsely claims inbound webhooks are registered via /register.
         registrationSkipped = true
-        registeredAt = new Date().toISOString()
+        registeredAt = null
       } else {
         try {
           await registerPhoneNumber({
@@ -514,25 +509,11 @@ export async function POST(request: Request) {
           registrationError = explained.summary
           registrationMeta = metaErrorPayload(explained)
           console.error('Phone number /register failed:', explained.metaMessage, registrationMeta)
-          // We deliberately fall through and still save the row so the
-          // user can retry without re-entering everything. The UI
-          // surfaces `last_registration_error` so they see WHY it's
-          // not actually live yet.
         }
       }
     }
 
-    // Step 2: subscribe the WABA to this app. Idempotent on Meta's
-    // side, so we call on every save and persist the timestamp.
-    // Skipped only when there's no waba_id (legacy rows from before
-    // we required it).
-    //
-    // A failure here used to be swallowed with a console.warn, which
-    // left the user with a green "connected" banner and a webhook that
-    // never fired. Without this subscription Meta delivers nothing, so
-    // treat it as a failed connect and say why (issue #505). Nothing
-    // has been written yet, so the user just fixes the cause and saves
-    // again.
+    // Step 2: subscribe the WABA to this app AND verify token App ID + Level 1/2 overrides
     let subscribedAppsAt: string | null = null
     if (waba_id) {
       try {
@@ -543,6 +524,29 @@ export async function POST(request: Request) {
         subscribedAppsAt = new Date().toISOString()
       } catch (err) {
         return metaFailure(err, 'subscribe_waba', metaCtx)
+      }
+
+      const expectedAppId = process.env.META_APP_ID?.trim() || null
+      const tokenInfo = await debugMetaAccessToken({
+        inputToken: access_token,
+        appId: expectedAppId,
+        appSecret: process.env.META_APP_SECRET,
+      })
+      if (tokenInfo && expectedAppId && tokenInfo.appId && tokenInfo.appId !== expectedAppId && !registrationError) {
+        registrationError = `Saved credentials, but the token belongs to Meta App ${tokenInfo.application ?? tokenInfo.appId} (${tokenInfo.appId}) instead of ${expectedAppId}. Re-enter a token created under App ${expectedAppId}.`
+        registeredAt = null
+      }
+      const phoneWebhookCfg = await getPhoneWebhookConfiguration({
+        phoneNumberId: phone_number_id,
+        accessToken: access_token,
+      }).catch(() => null)
+      if (
+        phoneWebhookCfg?.overrideCallbackUri &&
+        !phoneWebhookCfg.overrideCallbackUri.includes('b4u.chat/api/whatsapp/webhook') &&
+        !registrationError
+      ) {
+        registrationError = `Phone number has a conflicting webhook_configuration override pointing to "${phoneWebhookCfg.overrideCallbackUri}".`
+        registeredAt = null
       }
     }
 

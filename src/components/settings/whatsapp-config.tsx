@@ -134,6 +134,7 @@ export function WhatsAppConfig() {
     errors?: string[];
     expected_app_id?: string | null;
     token_app?: { appId: string | null; application: string | null; isValid: boolean | null } | null;
+    phone_webhook_override?: string | null;
     subscribed_apps?: Array<{
       id: string | null;
       name: string | null;
@@ -145,6 +146,38 @@ export function WhatsAppConfig() {
   };
   const [registrationProbe, setRegistrationProbe] =
     useState<RegistrationProbe | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [repairingSub, setRepairingSub] = useState(false);
+  const [healthReport, setHealthReport] = useState<{
+    evaluation: {
+      status: string;
+      onboardingStage: string;
+      effectiveCallbackUrl: string;
+      issues: string[];
+      checks: Record<string, boolean>;
+    };
+    details: {
+      expectedAppId: string | null;
+      phoneNumberId: string | null;
+      wabaId: string | null;
+      displayPhoneNumber: string | null;
+      verifiedName: string | null;
+      qualityRating: string | null;
+      phoneWebhookOverride: string | null;
+      tokenAppId: string | null;
+      tokenAppName: string | null;
+      lastInboundAt: string | null;
+      lastOutboundAt: string | null;
+      lastFailedReason: string | null;
+      subscribedApps: Array<{
+        id: string | null;
+        name: string | null;
+        overrideCallbackUri: string | null;
+      }>;
+    } | null;
+  } | null>(null);
+  const [testTargetPhone, setTestTargetPhone] = useState('');
+  const [sendingTestMsg, setSendingTestMsg] = useState(false);
 
   const webhookUrl =
     typeof window !== 'undefined'
@@ -432,6 +465,82 @@ export function WhatsAppConfig() {
       toast.error(t('verifyEndpointUnreachable'));
     } finally {
       setVerifyingRegistration(false);
+    }
+  }
+
+  async function handleRunHealthDiagnostics() {
+    setHealthLoading(true);
+    try {
+      const res = await fetch('/api/whatsapp/health', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to run connection health diagnostics');
+        return;
+      }
+      setHealthReport(data);
+    } catch {
+      toast.error('Could not reach WhatsApp Connection Health endpoint');
+    } finally {
+      setHealthLoading(false);
+    }
+  }
+
+  async function handleRepairWabaSubscription() {
+    if (
+      !confirm(
+        'Repair WABA webhook subscription for this account? Unrelated apps will not be deleted.',
+      )
+    ) {
+      return;
+    }
+    setRepairingSub(true);
+    try {
+      const res = await fetch('/api/whatsapp/health', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'repair_subscription',
+          confirm: true,
+          overrideCallbackUri: webhookUrl || 'https://b4u.chat/api/whatsapp/webhook',
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to repair subscription');
+        return;
+      }
+      setHealthReport(data);
+      toast.success('WABA webhook subscription & override updated.');
+    } catch {
+      toast.error('Subscription repair request failed');
+    } finally {
+      setRepairingSub(false);
+    }
+  }
+
+  async function handleSendHealthTestMessage() {
+    const clean = testTargetPhone.replace(/\D/g, '');
+    if (clean.length < 8) {
+      toast.error('Enter a valid authorized test phone number (with country code)');
+      return;
+    }
+    setSendingTestMsg(true);
+    try {
+      const res = await fetch('/api/whatsapp/health', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send_diagnostic_test', to: clean }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Test message failed');
+        return;
+      }
+      toast.success(`Diagnostic sent (${data.latencyMs}ms). Reply from that phone to verify inbound.`);
+    } catch {
+      toast.error('Network error sending diagnostic test');
+    } finally {
+      setSendingTestMsg(false);
     }
   }
 
@@ -792,6 +901,124 @@ export function WhatsAppConfig() {
               </div>
             )}
           </Alert>
+        )}
+
+        {/* WhatsApp Connection Health */}
+        {config && (
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle className="text-foreground text-base">
+                    WhatsApp Connection Health
+                  </CardTitle>
+                  <CardDescription className="text-muted-foreground text-xs">
+                    Verifies token ownership, Level 1 phone override, Level 2 WABA subscription, DB mapping, and live inbound traffic.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRunHealthDiagnostics}
+                    disabled={healthLoading}
+                  >
+                    {healthLoading ? 'Running…' : 'Run Diagnostics'}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleRepairWabaSubscription}
+                    disabled={repairingSub}
+                  >
+                    {repairingSub ? 'Repairing…' : 'Repair Subscription'}
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3 text-xs">
+              {!healthReport ? (
+                <p className="text-muted-foreground">
+                  Click <strong>Run Diagnostics</strong> to inspect Level 1/2/3 Meta routing, token ownership, and database inbound telemetry.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="font-medium">
+                      Health State:{' '}
+                      <code className="px-1.5 py-0.5 rounded bg-muted">
+                        {healthReport.evaluation.status}
+                      </code>
+                    </span>
+                    <span className="text-muted-foreground">
+                      Stage: <code>{healthReport.evaluation.onboardingStage}</code>
+                    </span>
+                    <span className="text-muted-foreground">
+                      Effective Callback: <code>{healthReport.evaluation.effectiveCallbackUrl}</code>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+                    {Object.entries(healthReport.evaluation.checks).map(([k, ok]) => (
+                      <div key={k} className="flex items-center gap-1.5 rounded border px-2 py-1">
+                        {ok ? (
+                          <CheckCircle2 className="size-3 text-emerald-400 shrink-0" />
+                        ) : (
+                          <XCircle className="size-3 text-red-400 shrink-0" />
+                        )}
+                        <code className="truncate">{k}</code>
+                      </div>
+                    ))}
+                  </div>
+                  {healthReport.details && (
+                    <div className="text-[11px] text-muted-foreground space-y-0.5 pt-1">
+                      <div>
+                        Token App: <code>{healthReport.details.tokenAppName ?? 'Unknown'} ({healthReport.details.tokenAppId ?? '?'})</code> · Expected App: <code>{healthReport.details.expectedAppId ?? '?'}</code>
+                      </div>
+                      <div>
+                        Level 1 Phone Override: <code>{healthReport.details.phoneWebhookOverride ?? 'None'}</code>
+                      </div>
+                      <div>
+                        Level 2 Subscribed Apps:{' '}
+                        <code>
+                          {healthReport.details.subscribedApps.length === 0
+                            ? 'None'
+                            : healthReport.details.subscribedApps
+                                .map((a) => `${a.name ?? 'App'} (${a.id ?? '?'})${a.overrideCallbackUri ? ` -> ${a.overrideCallbackUri}` : ''}`)
+                                .join(', ')}
+                        </code>
+                      </div>
+                      <div>
+                        Last Inbound: <code>{healthReport.details.lastInboundAt ?? 'None recorded'}</code> · Last Outbound: <code>{healthReport.details.lastOutboundAt ?? 'None recorded'}</code>
+                      </div>
+                    </div>
+                  )}
+                  {healthReport.evaluation.issues.length > 0 && (
+                    <ul className="space-y-0.5 text-amber-400 pt-1">
+                      {healthReport.evaluation.issues.map((iss, idx) => (
+                        <li key={idx}>• {iss}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t">
+                    <Input
+                      className="max-w-xs h-8 text-xs"
+                      placeholder="Test phone E.164 (e.g. 9198XXXXXXXX)"
+                      value={testTargetPhone}
+                      onChange={(e) => setTestTargetPhone(e.target.value)}
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleSendHealthTestMessage}
+                      disabled={sendingTestMsg}
+                    >
+                      {sendingTestMsg ? 'Sending…' : 'Send Test Message'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
         {/* API Credentials */}

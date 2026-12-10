@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
   debugMetaAccessToken,
+  getPhoneWebhookConfiguration,
   getSubscribedApps,
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api'
@@ -125,13 +126,28 @@ export async function GET() {
     )
   }
 
-  // 1. Phone metadata
+  // 1. Phone metadata + Level 1 webhook_configuration override
+  let phoneWebhookOverride: string | null = null
   try {
     await verifyPhoneNumber({
       phoneNumberId: config.phone_number_id,
       accessToken,
     })
     checks.phone_metadata_ok = true
+    const phoneCfg = await getPhoneWebhookConfiguration({
+      phoneNumberId: config.phone_number_id,
+      accessToken,
+    }).catch(() => null)
+    phoneWebhookOverride = phoneCfg?.overrideCallbackUri?.trim() || null
+    if (
+      phoneWebhookOverride &&
+      !phoneWebhookOverride.includes('b4u.chat/api/whatsapp/webhook')
+    ) {
+      checks.webhook_override_ok = false
+      errors.push(
+        `Level 1 Phone Number webhook_configuration override points to "${phoneWebhookOverride}" instead of b4u.chat.`,
+      )
+    }
   } catch (err) {
     errors.push(
       `Phone metadata check failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -226,6 +242,7 @@ export async function GET() {
     errors,
     expected_app_id: expectedAppId,
     token_app: tokenApp,
+    phone_webhook_override: phoneWebhookOverride,
     subscribed_apps: subscribedApps,
     last_registration_error: config.last_registration_error ?? null,
     registered_at: config.registered_at ?? null,

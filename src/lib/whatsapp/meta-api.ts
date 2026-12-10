@@ -220,6 +220,8 @@ export async function registerPhoneNumber(
 export interface SubscribeWabaToAppArgs {
   wabaId: string
   accessToken: string
+  overrideCallbackUri?: string
+  verifyToken?: string
 }
 
 /**
@@ -229,11 +231,23 @@ export interface SubscribeWabaToAppArgs {
 export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
-  const { wabaId, accessToken } = args
+  const { wabaId, accessToken, overrideCallbackUri, verifyToken } = args
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
+  const hasOverride = Boolean(overrideCallbackUri)
   const response = await fetch(url, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(hasOverride ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(hasOverride
+      ? {
+          body: JSON.stringify({
+            override_callback_uri: overrideCallbackUri,
+            ...(verifyToken ? { verify_token: verifyToken } : {}),
+          }),
+        }
+      : {}),
   })
   if (!response.ok) {
     await throwMetaError(response, `Meta API error: ${response.status}`)
@@ -303,6 +317,58 @@ export interface TokenAppMetadata {
   appId: string | null
   application: string | null
   isValid: boolean | null
+  expiresAt: number | null
+  dataAccessExpiresAt: number | null
+  scopes: string[]
+}
+
+export interface PhoneWebhookConfigInfo {
+  id: string
+  displayPhoneNumber: string | null
+  verifiedName: string | null
+  qualityRating: string | null
+  platformType: string | null
+  overrideCallbackUri: string | null
+  application: string | null
+}
+
+/**
+ * Inspect phone-number-level webhook_configuration override (Level 1 precedence
+ * per Meta Cloud API docs — overrides both WABA override_callback_uri and
+ * App default callback URL).
+ */
+export async function getPhoneWebhookConfiguration(args: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<PhoneWebhookConfigInfo | null> {
+  const url =
+    `${META_API_BASE}/${args.phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating,platform_type,webhook_configuration`
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    return null
+  }
+  const data = (await response.json()) as {
+    id?: string
+    display_phone_number?: string
+    verified_name?: string
+    quality_rating?: string
+    platform_type?: string
+    webhook_configuration?: {
+      override_callback_uri?: string
+      application?: string
+    }
+  }
+  return {
+    id: data.id ?? args.phoneNumberId,
+    displayPhoneNumber: data.display_phone_number ?? null,
+    verifiedName: data.verified_name ?? null,
+    qualityRating: data.quality_rating ?? null,
+    platformType: data.platform_type ?? null,
+    overrideCallbackUri: data.webhook_configuration?.override_callback_uri ?? null,
+    application: data.webhook_configuration?.application ?? null,
+  }
 }
 
 /**
@@ -326,13 +392,26 @@ export async function debugMetaAccessToken(args: {
     const response = await fetch(url)
     if (!response.ok) return null
     const json = (await response.json()) as {
-      data?: { app_id?: string | number; application?: string; is_valid?: boolean }
+      data?: {
+        app_id?: string | number
+        application?: string
+        is_valid?: boolean
+        expires_at?: number
+        data_access_expires_at?: number
+        scopes?: string[]
+      }
     }
     if (!json.data) return null
     return {
       appId: json.data.app_id != null ? String(json.data.app_id) : null,
       application: json.data.application ?? null,
       isValid: typeof json.data.is_valid === 'boolean' ? json.data.is_valid : null,
+      expiresAt: typeof json.data.expires_at === 'number' ? json.data.expires_at : null,
+      dataAccessExpiresAt:
+        typeof json.data.data_access_expires_at === 'number'
+          ? json.data.data_access_expires_at
+          : null,
+      scopes: Array.isArray(json.data.scopes) ? json.data.scopes : [],
     }
   } catch {
     return null
