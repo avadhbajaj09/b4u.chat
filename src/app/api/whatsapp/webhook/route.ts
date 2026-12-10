@@ -14,7 +14,11 @@ import {
 } from '@/lib/whatsapp/wa-identity'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { reopenClosedConversation } from '@/lib/conversations/reopen'
-import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
+import {
+  summarizeRejectedWebhookMetadata,
+  verifyMetaWebhookSignature,
+  verifyMetaWebhookSignatureDetailed,
+} from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 import { loadAccountMetaCredentials } from '@/lib/flows/meta-send'
@@ -248,13 +252,30 @@ export async function GET(request: Request) {
 
 // POST - Receive messages
 export async function POST(request: Request) {
-  // Read raw body first so we can HMAC-verify the exact bytes Meta
-  // signed. request.json() would re-encode and break the signature.
-  const rawBody = await request.text()
+  // Read exact raw wire bytes first so we HMAC-verify the unmodified bytes
+  // Meta signed before UTF-8 decoding or JSON.parse().
+  const rawBuf =
+    typeof request.arrayBuffer === 'function'
+      ? Buffer.from(await request.arrayBuffer())
+      : Buffer.from(await request.text(), 'utf8')
+  const rawBody = rawBuf.toString('utf8')
   const signature = request.headers.get('x-hub-signature-256')
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
-    console.error('[webhook] Rejected POST: invalid x-hub-signature-256 (check META_APP_SECRET or which Meta App sent this event)')
+  if (!verifyMetaWebhookSignature(rawBuf, signature)) {
+    const sigCheck =
+      typeof verifyMetaWebhookSignatureDetailed === 'function'
+        ? verifyMetaWebhookSignatureDetailed(rawBuf, signature)
+        : null
+    const reason = sigCheck && !sigCheck.valid ? sigCheck.reason : 'invalid_signature'
+    const secretCount = sigCheck ? sigCheck.secretCount : 0
+    const metaSummary =
+      reason === 'hmac_mismatch' &&
+      typeof summarizeRejectedWebhookMetadata === 'function'
+        ? summarizeRejectedWebhookMetadata(rawBody)
+        : 'skipped'
+    console.error(
+      `[webhook] Rejected POST: reason=${reason} secrets=${secretCount} bytes=${rawBuf.length} (${metaSummary})`,
+    )
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 

@@ -39,7 +39,11 @@ export function parseAppSecrets(raw: string | undefined): string[] {
     .filter((s) => s.length > 0)
 }
 
-function signatureMatches(rawBody: string, signatureHeader: string, secret: string): boolean {
+function signatureMatches(
+  rawBody: string | Buffer,
+  signatureHeader: string,
+  secret: string,
+): boolean {
   const expected =
     'sha256=' +
     crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
@@ -51,10 +55,20 @@ function signatureMatches(rawBody: string, signatureHeader: string, secret: stri
   return crypto.timingSafeEqual(a, b)
 }
 
-export function verifyMetaWebhookSignature(
-  rawBody: string,
+export type SignatureFailureReason =
+  | 'no_app_secret_configured'
+  | 'missing_header'
+  | 'invalid_header_format'
+  | 'hmac_mismatch'
+
+export type SignatureCheckResult =
+  | { valid: true; matchedSecretIndex: number; secretCount: number }
+  | { valid: false; reason: SignatureFailureReason; secretCount: number }
+
+export function verifyMetaWebhookSignatureDetailed(
+  rawBody: string | Buffer,
   signatureHeader: string | null,
-): boolean {
+): SignatureCheckResult {
   const secrets = parseAppSecrets(process.env.META_APP_SECRET)
   if (secrets.length === 0) {
     console.error(
@@ -62,19 +76,78 @@ export function verifyMetaWebhookSignature(
         'Configure the env var (Meta → App Settings → Basic → App Secret) ' +
         'to enable signature verification.',
     )
-    return false
+    return { valid: false, reason: 'no_app_secret_configured', secretCount: 0 }
   }
 
-  if (!signatureHeader) return false
-  if (!signatureHeader.startsWith('sha256=')) return false
+  if (!signatureHeader) {
+    return { valid: false, reason: 'missing_header', secretCount: secrets.length }
+  }
+  if (!signatureHeader.startsWith('sha256=')) {
+    return {
+      valid: false,
+      reason: 'invalid_header_format',
+      secretCount: secrets.length,
+    }
+  }
 
   // Deliberately no early return inside the loop's compare: every
   // candidate is checked with timingSafeEqual, and the loop cost is
   // proportional to the number of configured apps (public knowledge
   // from the operator's point of view), not to the secret contents.
-  let ok = false
-  for (const secret of secrets) {
-    if (signatureMatches(rawBody, signatureHeader, secret)) ok = true
+  let matchedIndex = -1
+  for (let i = 0; i < secrets.length; i++) {
+    if (signatureMatches(rawBody, signatureHeader, secrets[i])) {
+      matchedIndex = i
+    }
   }
-  return ok
+  if (matchedIndex >= 0) {
+    return {
+      valid: true,
+      matchedSecretIndex: matchedIndex,
+      secretCount: secrets.length,
+    }
+  }
+  return { valid: false, reason: 'hmac_mismatch', secretCount: secrets.length }
+}
+
+export function verifyMetaWebhookSignature(
+  rawBody: string | Buffer,
+  signatureHeader: string | null,
+): boolean {
+  return verifyMetaWebhookSignatureDetailed(rawBody, signatureHeader).valid
+}
+
+/**
+ * Extract ONLY non-PII Meta topology identifiers (WABA ID, phone_number_id,
+ * webhook field) from a rejected JSON payload for forensic logging. Never logs
+ * signatures, secrets, customer phones, or message contents.
+ */
+export function summarizeRejectedWebhookMetadata(rawBody: string): string {
+  if (!rawBody) return 'empty'
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      entry?: Array<{
+        id?: string
+        changes?: Array<{
+          field?: string
+          value?: { metadata?: { phone_number_id?: string } }
+        }>
+      }>
+    }
+    const entries = Array.isArray(parsed.entry) ? parsed.entry : []
+    if (entries.length === 0) return 'non_meta_json'
+    const parts = entries.flatMap((e) => {
+      const waba = typeof e.id === 'string' ? e.id : '?'
+      const changes = Array.isArray(e.changes) ? e.changes : []
+      if (changes.length === 0) return [`waba=${waba}`]
+      return changes.map((c) => {
+        const field = typeof c.field === 'string' ? c.field : '?'
+        const pn = c.value?.metadata?.phone_number_id ?? 'none'
+        return `waba=${waba},pn=${pn},field=${field}`
+      })
+    })
+    return parts.join('; ') || 'non_meta_json'
+  } catch {
+    return 'non_json'
+  }
 }

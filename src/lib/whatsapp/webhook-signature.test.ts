@@ -2,7 +2,9 @@ import crypto from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   parseAppSecrets,
+  summarizeRejectedWebhookMetadata,
   verifyMetaWebhookSignature,
+  verifyMetaWebhookSignatureDetailed,
 } from "./webhook-signature";
 
 const SECRET = process.env.META_APP_SECRET!;
@@ -128,6 +130,35 @@ describe("verifyMetaWebhookSignature", () => {
       const body = "{}";
       expect(verifyMetaWebhookSignature(body, signedHeader(body, " , "))).toBe(false);
       expect(verifyMetaWebhookSignature(body, signedHeader(body, ""))).toBe(false);
+    });
+  });
+
+  describe("detailed forensic verification and raw Buffer bytes", () => {
+    it("verifies unmodified UTF-8 Buffer payloads and distinguishes missing_header vs hmac_mismatch", () => {
+      const rawJson = '{"entry":[{"id":"2200919450474685","changes":[{"field":"messages","value":{"metadata":{"phone_number_id":"1379464058575093"},"messages":[{"from":"919999999999","text":{"body":"secret text"}}]}}]}]}';
+      const buf = Buffer.from(rawJson, "utf8");
+      expect(verifyMetaWebhookSignatureDetailed(buf, signedHeader(rawJson))).toEqual({
+        valid: true,
+        matchedSecretIndex: 0,
+        secretCount: 1,
+      });
+      expect(verifyMetaWebhookSignatureDetailed(buf, null)).toEqual({
+        valid: false,
+        reason: "missing_header",
+        secretCount: 1,
+      });
+      expect(
+        verifyMetaWebhookSignatureDetailed(buf, signedHeader(rawJson, "other-app-secret")),
+      ).toEqual({
+        valid: false,
+        reason: "hmac_mismatch",
+        secretCount: 1,
+      });
+
+      const summary = summarizeRejectedWebhookMetadata(rawJson);
+      expect(summary).toBe("waba=2200919450474685,pn=1379464058575093,field=messages");
+      expect(summary).not.toContain("919999999999");
+      expect(summary).not.toContain("secret text");
     });
   });
 });
