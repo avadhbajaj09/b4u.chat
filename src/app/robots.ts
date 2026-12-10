@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
+import { getCanonicalProductionOrigin } from '@/lib/whatsapp/canonical-domain';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://b4u.chat').replace(/\/$/, '');
+  const baseUrl = getCanonicalProductionOrigin();
 
   return {
     rules: [

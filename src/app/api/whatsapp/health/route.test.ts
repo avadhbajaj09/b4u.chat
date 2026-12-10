@@ -122,7 +122,7 @@ describe('/api/whatsapp/health Repair Subscription', () => {
     });
   });
 
-  it('rejects non-canonical www override URIs and clears invalid WABA + Level 1 overrides without removing unrelated apps', async () => {
+  it('rejects foreign non-canonical override URIs, strips stale www mirror back to App Default, and clears Level 1 overrides without removing unrelated apps', async () => {
     const { POST } = await import('./route');
 
     const badReq = new Request('https://b4u.chat/api/whatsapp/health', {
@@ -130,7 +130,7 @@ describe('/api/whatsapp/health Repair Subscription', () => {
       body: JSON.stringify({
         action: 'repair_subscription',
         confirm: true,
-        overrideCallbackUri: 'https://www.b4u.chat/api/whatsapp/webhook',
+        overrideCallbackUri: 'https://shikhabajaj.online/api/whatsapp/webhook',
       }),
     });
     const badRes = await POST(badReq);
@@ -170,6 +170,7 @@ describe('/api/whatsapp/health Repair Subscription', () => {
       body: JSON.stringify({
         action: 'repair_subscription',
         confirm: true,
+        overrideCallbackUri: 'https://www.b4u.chat/api/whatsapp/webhook',
       }),
     });
     const repairRes = await POST(repairReq);
@@ -177,7 +178,7 @@ describe('/api/whatsapp/health Repair Subscription', () => {
 
     expect(repairRes.status).toBe(200);
     expect(mocks.clearPhoneWebhookOverride).toHaveBeenCalledTimes(1);
-    // Clears WABA override using empty body (no overrideCallbackUri)
+    // Clears WABA override (no overrideCallbackUri forwarded to Meta)
     expect(mocks.subscribeWabaToApp).toHaveBeenCalledWith({
       wabaId: '2200919450474685',
       accessToken: 'dec:enc-token',

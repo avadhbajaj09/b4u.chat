@@ -5,6 +5,7 @@ import {
   getCanonicalProductionHost,
   getCanonicalWebhookUrl,
   isCanonicalWebhookUri,
+  isWwwMirrorWebhookUri,
 } from '@/lib/whatsapp/canonical-domain';
 import { evaluateWhatsAppConnectionHealth } from '@/lib/whatsapp/connection-health';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -289,7 +290,11 @@ export async function POST(request: Request) {
 
     const expectedHost = getCanonicalProductionHost();
     const canonicalWebhookUrl = getCanonicalWebhookUrl();
-    const requestedOverride = body.overrideCallbackUri?.trim() || undefined;
+    const rawRequestedOverride = body.overrideCallbackUri?.trim() || undefined;
+    const requestedOverride =
+      rawRequestedOverride && isWwwMirrorWebhookUri(rawRequestedOverride, expectedHost)
+        ? undefined
+        : rawRequestedOverride;
     if (requestedOverride && !isCanonicalWebhookUri(requestedOverride, expectedHost)) {
       return NextResponse.json(
         {

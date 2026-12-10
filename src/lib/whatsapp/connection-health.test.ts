@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  extractRequestHostname,
+  getCanonicalOAuthCallbackUrl,
   getCanonicalProductionHost,
   getCanonicalWebhookUrl,
   isCanonicalWebhookUri,
+  isWwwCanonicalRedirectCandidate,
+  isWwwMirrorWebhookUri,
 } from './canonical-domain';
 import {
   evaluateWhatsAppConnectionHealth,
@@ -237,15 +241,48 @@ describe('evaluateWhatsAppConnectionHealth', () => {
     expect(aged.inboundTrafficStale).toBe(true);
   });
 
-  it('enforces canonical domain URL normalization and strict webhook URI checks', () => {
+  it('enforces canonical domain URL normalization, redirect rules, and strict webhook URI checks', () => {
     expect(getCanonicalProductionHost('https://www.b4u.chat')).toBe('b4u.chat');
     expect(getCanonicalWebhookUrl('https://www.b4u.chat')).toBe(
       'https://b4u.chat/api/whatsapp/webhook',
     );
+    expect(getCanonicalOAuthCallbackUrl('https://www.b4u.chat/')).toBe(
+      'https://b4u.chat/api/whatsapp/oauth/callback',
+    );
     expect(isCanonicalWebhookUri('https://b4u.chat/api/whatsapp/webhook')).toBe(true);
     expect(isCanonicalWebhookUri('https://www.b4u.chat/api/whatsapp/webhook')).toBe(false);
+    expect(isWwwMirrorWebhookUri('https://www.b4u.chat/api/whatsapp/webhook')).toBe(true);
+    expect(isWwwMirrorWebhookUri('https://shikhabajaj.online/api/whatsapp/webhook')).toBe(false);
     expect(isCanonicalWebhookUri('https://b4u.chat/api/whatsapp/webhook/')).toBe(false);
     expect(isCanonicalWebhookUri('http://b4u.chat/api/whatsapp/webhook')).toBe(false);
     expect(isCanonicalWebhookUri('https://shikhabajaj.online/api/whatsapp/webhook')).toBe(false);
+
+    expect(
+      extractRequestHostname({
+        headers: new Headers({ 'x-forwarded-host': 'www.b4u.chat:443, proxy.local', host: '0.0.0.0:3000' }),
+        nextUrl: { hostname: '0.0.0.0' },
+      }),
+    ).toBe('www.b4u.chat');
+    expect(
+      isWwwCanonicalRedirectCandidate({
+        hostname: 'www.b4u.chat',
+        pathname: '/settings',
+        method: 'GET',
+      }),
+    ).toBe(true);
+    expect(
+      isWwwCanonicalRedirectCandidate({
+        hostname: 'www.b4u.chat',
+        pathname: '/api/whatsapp/webhook',
+        method: 'POST',
+      }),
+    ).toBe(false);
+    expect(
+      isWwwCanonicalRedirectCandidate({
+        hostname: 'www.b4u.chat',
+        pathname: '/api/whatsapp/webhook',
+        method: 'GET',
+      }),
+    ).toBe(false);
   });
 });

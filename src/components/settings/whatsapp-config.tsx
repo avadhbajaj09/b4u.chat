@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
-import { getCanonicalWebhookUrl } from '@/lib/whatsapp/canonical-domain';
+import { CANONICAL_WEBHOOK_URL } from '@/lib/whatsapp/canonical-domain';
 import {
   Eye,
   EyeOff,
@@ -184,9 +184,7 @@ export function WhatsAppConfig() {
   const [testTargetPhone, setTestTargetPhone] = useState('');
   const [sendingTestMsg, setSendingTestMsg] = useState(false);
 
-  const webhookUrl = getCanonicalWebhookUrl(
-    typeof window !== 'undefined' ? window.location.origin : undefined,
-  );
+  const webhookUrl = CANONICAL_WEBHOOK_URL;
 
   const fetchConfig = useCallback(async (acctId: string) => {
     setLoading(true);

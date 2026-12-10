@@ -1,3 +1,4 @@
+import { getCanonicalProductionOrigin } from '@/lib/whatsapp/canonical-domain';
 import { getServiceModule } from './catalog';
 import {
   formatHumanDate,
@@ -723,7 +724,7 @@ export async function processGurujiTravelTurn(args: {
       scope: 'document_upload',
       ref: state.serviceType,
     });
-    const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://b4u.chat').replace(/\/$/, '');
+    const baseUrl = getCanonicalProductionOrigin();
     const uploadUrl = `${baseUrl}/api/guruji-travel/documents?token=${encodeURIComponent(uploadToken)}`;
     state.stage = 'quote_presented';
     return {

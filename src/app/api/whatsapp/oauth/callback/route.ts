@@ -3,13 +3,16 @@ import { createClient } from '@/lib/supabase/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
+  clearPhoneWebhookOverride,
   getPhoneWebhookConfiguration,
   getSubscribedApps,
   subscribeWabaToApp,
 } from '@/lib/whatsapp/meta-api';
 import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing';
 import {
+  getCanonicalOAuthCallbackUrl,
   getCanonicalProductionHost,
+  getCanonicalProductionOrigin,
   isCanonicalWebhookUri,
 } from '@/lib/whatsapp/canonical-domain';
 
@@ -25,8 +28,8 @@ function getAdminClient() {
 const META_APP_ID = process.env.META_APP_ID?.trim() || '';
 const META_APP_SECRET = process.env.META_APP_SECRET?.split(',')[0]?.trim() || '';
 const META_SYSTEM_USER_TOKEN = process.env.META_SYSTEM_USER_TOKEN?.trim() || '';
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://b4u.chat').replace(/\/$/, '');
-const REDIRECT_URI = `${SITE_URL}/api/whatsapp/oauth/callback`;
+const SITE_URL = getCanonicalProductionOrigin();
+const REDIRECT_URI = getCanonicalOAuthCallbackUrl();
 
 interface TokenExchangeResponse {
   access_token?: string;
@@ -497,11 +500,27 @@ async function completeOAuthOnboarding(params: {
     console.error(`[OAuth Onboarding] WABA ${wabaId} subscription failed:`, subErr);
   }
 
-  // Check Level 1 phone webhook override before marking inbound verified
-  const phoneWebhook = await getPhoneWebhookConfiguration({
+  // Clear or verify Level 1 phone webhook override before marking inbound verified
+  let phoneWebhook = await getPhoneWebhookConfiguration({
     phoneNumberId,
     accessToken,
   }).catch(() => null);
+  if (
+    phoneWebhook?.overrideCallbackUri &&
+    !isCanonicalWebhookUri(
+      phoneWebhook.overrideCallbackUri,
+      getCanonicalProductionHost(),
+    )
+  ) {
+    await clearPhoneWebhookOverride({
+      phoneNumberId,
+      accessToken,
+    }).catch(() => null);
+    phoneWebhook = await getPhoneWebhookConfiguration({
+      phoneNumberId,
+      accessToken,
+    }).catch(() => phoneWebhook);
+  }
   if (
     phoneWebhook?.overrideCallbackUri &&
     !isCanonicalWebhookUri(

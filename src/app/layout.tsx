@@ -1,3 +1,4 @@
+import { getCanonicalProductionOrigin } from "@/lib/whatsapp/canonical-domain";
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
@@ -27,7 +28,7 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://b4u.chat"),
+  metadataBase: new URL(getCanonicalProductionOrigin()),
   title: {
     default: "b4u.chat — Your Entire Business. Connected.",
     template: "%s — b4u.chat",

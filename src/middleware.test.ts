@@ -148,3 +148,41 @@ describe("before Supabase is configured", () => {
     }
   });
 });
+
+describe("canonical www.b4u.chat -> b4u.chat redirect", () => {
+  it("redirects GET browser traffic from www.b4u.chat to canonical https://b4u.chat", async () => {
+    const res = await middleware(
+      new NextRequest("https://www.b4u.chat/settings?tab=whatsapp"),
+    );
+
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe("https://b4u.chat/settings?tab=whatsapp");
+  });
+
+  it("uses x-forwarded-host without leaking internal reverse-proxy port or http scheme", async () => {
+    const req = new NextRequest("http://0.0.0.0:3000/dashboard", {
+      headers: { "x-forwarded-host": "www.b4u.chat" },
+    });
+    const res = await middleware(req);
+
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe("https://b4u.chat/dashboard");
+  });
+
+  it("does NOT redirect webhook POST or GET requests on www.b4u.chat so payloads stay intact", async () => {
+    const postWebhook = await middleware(
+      new NextRequest("https://www.b4u.chat/api/whatsapp/webhook", {
+        method: "POST",
+        body: '{"object":"whatsapp_business_account"}',
+      }),
+    );
+    expect(postWebhook.status).toBe(200);
+    expect(postWebhook.headers.get("location")).toBeNull();
+
+    const getWebhook = await middleware(
+      new NextRequest("https://www.b4u.chat/api/whatsapp/webhook?hub.mode=subscribe&hub.challenge=123"),
+    );
+    expect(getWebhook.status).toBe(200);
+    expect(getWebhook.headers.get("location")).toBeNull();
+  });
+});

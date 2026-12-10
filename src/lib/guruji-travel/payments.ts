@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { getCanonicalProductionOrigin } from '@/lib/whatsapp/canonical-domain';
 import type {
   BookingConfirmation,
   SupplierOffer,
@@ -98,7 +99,7 @@ export async function initiateTravelCheckout(
     ref: input.offer.offerId,
   });
   const gatewaySessionId = `demo_chk_${crypto.randomBytes(6).toString('hex')}`;
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://b4u.chat').replace(/\/$/, '');
+  const baseUrl = getCanonicalProductionOrigin();
   const checkoutUrl = `${baseUrl}/api/guruji-travel/checkout?token=${encodeURIComponent(token)}&session=${gatewaySessionId}`;
 
   return {

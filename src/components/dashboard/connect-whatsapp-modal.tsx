@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { getCanonicalOAuthCallbackUrl } from '@/lib/whatsapp/canonical-domain';
 
 declare global {
   interface Window {
@@ -90,9 +91,7 @@ export function ConnectWhatsAppModal({ open, onClose, onSuccess }: ConnectWhatsA
   // Embedded Signup Meta Config
   const appId = process.env.NEXT_PUBLIC_META_APP_ID?.trim() || '';
   const configId = process.env.NEXT_PUBLIC_META_CONFIGURATION_ID?.trim() || '';
-  const redirectUri = typeof window !== 'undefined'
-    ? `${window.location.origin}/api/whatsapp/oauth/callback`
-    : 'https://b4u.chat/api/whatsapp/oauth/callback';
+  const redirectUri = getCanonicalOAuthCallbackUrl();
 
   // Captured data from Meta postMessage & FB.login
   const sessionDataRef = useRef<{ waba_id?: string; phone_number_id?: string }>({});

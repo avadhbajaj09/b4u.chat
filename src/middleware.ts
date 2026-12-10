@@ -1,5 +1,10 @@
 import { createServerClient } from '@supabase/ssr'
 import { connectionLoginDestination } from '@/lib/codex/login-next'
+import {
+  CANONICAL_PRODUCTION_ORIGIN,
+  extractRequestHostname,
+  isWwwCanonicalRedirectCandidate,
+} from '@/lib/whatsapp/canonical-domain'
 import { NextResponse, type NextRequest } from 'next/server'
 
 const protectedPaths = [
@@ -14,6 +19,24 @@ function isProtectedPath(pathname: string) {
 }
 
 export async function middleware(request: NextRequest) {
+  // Redirect normal browser navigation from www.b4u.chat to canonical https://b4u.chat.
+  // Never redirect /api/* (especially /api/whatsapp/webhook POST/GET) or /.well-known/*
+  // so existing webhooks continue executing directly with intact request bodies.
+  const requestHostname = extractRequestHostname(request)
+  if (
+    isWwwCanonicalRedirectCandidate({
+      hostname: requestHostname,
+      pathname: request.nextUrl.pathname,
+      method: request.method,
+    })
+  ) {
+    const canonicalTarget = new URL(
+      `${request.nextUrl.pathname}${request.nextUrl.search}`,
+      CANONICAL_PRODUCTION_ORIGIN,
+    )
+    return NextResponse.redirect(canonicalTarget, 308)
+  }
+
   // The MCP and domain verification endpoints are independent of browser sessions.
   if (request.nextUrl.pathname.startsWith('/api/codex/') ||
       (request.nextUrl.pathname === '/api/woocommerce' && request.method !== 'PUT') ||

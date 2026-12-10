@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import {
+  clearPhoneWebhookOverride,
   debugMetaAccessToken,
   getPhoneWebhookConfiguration,
   getSubscribedApps,
@@ -540,10 +541,26 @@ export async function POST(request: Request) {
         registrationError = `Saved credentials, but the token belongs to Meta App ${tokenInfo.application ?? tokenInfo.appId} (${tokenInfo.appId}) instead of ${expectedAppId}. Re-enter a token created under App ${expectedAppId}.`
         registeredAt = null
       }
-      const phoneWebhookCfg = await getPhoneWebhookConfiguration({
+      let phoneWebhookCfg = await getPhoneWebhookConfiguration({
         phoneNumberId: phone_number_id,
         accessToken: access_token,
       }).catch(() => null)
+      if (
+        phoneWebhookCfg?.overrideCallbackUri &&
+        !isCanonicalWebhookUri(
+          phoneWebhookCfg.overrideCallbackUri,
+          getCanonicalProductionHost(),
+        )
+      ) {
+        await clearPhoneWebhookOverride({
+          phoneNumberId: phone_number_id,
+          accessToken: access_token,
+        }).catch(() => null)
+        phoneWebhookCfg = await getPhoneWebhookConfiguration({
+          phoneNumberId: phone_number_id,
+          accessToken: access_token,
+        }).catch(() => phoneWebhookCfg)
+      }
       if (
         phoneWebhookCfg?.overrideCallbackUri &&
         !isCanonicalWebhookUri(
