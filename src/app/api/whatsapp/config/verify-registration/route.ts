@@ -2,9 +2,11 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import {
+  debugMetaAccessToken,
   getSubscribedApps,
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api'
+import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing'
 
 /**
  * GET /api/whatsapp/config/verify-registration
@@ -71,7 +73,10 @@ export async function GET() {
 
   let accessToken: string
   try {
-    accessToken = decrypt(config.access_token)
+    accessToken =
+      config.access_token === '__ENV__' && process.env.META_SYSTEM_USER_TOKEN
+        ? process.env.META_SYSTEM_USER_TOKEN.trim()
+        : decrypt(config.access_token)
   } catch {
     return NextResponse.json({
       live: false,
@@ -84,20 +89,41 @@ export async function GET() {
     })
   }
 
+  const expectedAppId = process.env.META_APP_ID?.trim() || null
   const checks: {
     config_exists: boolean
     token_decryptable: boolean
     phone_metadata_ok: boolean
     waba_subscribed_to_app: boolean | null
+    app_id_matched: boolean | null
+    webhook_override_ok: boolean | null
     locally_marked_registered: boolean
   } = {
     config_exists: true,
     token_decryptable: true,
     phone_metadata_ok: false,
     waba_subscribed_to_app: null,
+    app_id_matched: null,
+    webhook_override_ok: null,
     locally_marked_registered: config.registered_at != null,
   }
   const errors: string[] = []
+  let subscribedApps: Array<{
+    id: string | null
+    name: string | null
+    override_callback_uri: string | null
+  }> = []
+
+  const tokenApp = await debugMetaAccessToken({
+    inputToken: accessToken,
+    appId: expectedAppId,
+    appSecret: process.env.META_APP_SECRET,
+  })
+  if (tokenApp && expectedAppId && tokenApp.appId && tokenApp.appId !== expectedAppId) {
+    errors.push(
+      `Access token belongs to Meta App ${tokenApp.application ?? tokenApp.appId} (${tokenApp.appId}), NOT b4u.chat (${expectedAppId}). Generate a System User token under App ${expectedAppId} and re-save.`,
+    )
+  }
 
   // 1. Phone metadata
   try {
@@ -119,11 +145,46 @@ export async function GET() {
         wabaId: config.waba_id,
         accessToken,
       })
-      checks.waba_subscribed_to_app = subs.length > 0
-      if (!checks.waba_subscribed_to_app) {
+      const subState = appSubscriptionState(subs, expectedAppId)
+      subscribedApps = subs.map((s) => ({
+        id: s.whatsapp_business_api_data?.id ?? null,
+        name: s.whatsapp_business_api_data?.name ?? null,
+        override_callback_uri: s.override_callback_uri ?? null,
+      }))
+      checks.app_id_matched = subState.appIdMatch
+
+      const matchedEntry = expectedAppId
+        ? subs.find((s) => s.whatsapp_business_api_data?.id === expectedAppId)
+        : subs[0]
+      const overrideUri = matchedEntry?.override_callback_uri?.trim() || null
+      if (overrideUri) {
+        const pointsHere =
+          overrideUri.includes('b4u.chat/api/whatsapp/webhook')
+        checks.webhook_override_ok = pointsHere
+        if (!pointsHere) {
+          errors.push(
+            `WABA has override_callback_uri pointing to "${overrideUri}" instead of b4u.chat.`,
+          )
+        }
+      } else {
+        checks.webhook_override_ok = true
+      }
+
+      if (!subState.subscribed) {
+        checks.waba_subscribed_to_app = false
         errors.push(
           'WABA has no subscribed apps. Re-save the configuration to subscribe.',
         )
+      } else if (subState.appIdMatch === false) {
+        checks.waba_subscribed_to_app = false
+        const otherNames = subscribedApps
+          .map((a) => `${a.name ?? 'Unknown'} (${a.id ?? '?'})`)
+          .join(', ')
+        errors.push(
+          `WABA is subscribed to ${otherNames}, NOT b4u.chat App (${expectedAppId}). Meta is routing inbound messages to that other app — re-save using a System User token from App ${expectedAppId}.`,
+        )
+      } else {
+        checks.waba_subscribed_to_app = checks.webhook_override_ok !== false
       }
     } catch (err) {
       errors.push(
@@ -136,9 +197,13 @@ export async function GET() {
     )
   }
 
-  // If Meta verifies phone metadata and WABA subscription, the number is live on Meta!
-  // Backfill registered_at if null so pre-existing active numbers get full green status.
-  if (checks.phone_metadata_ok && (checks.waba_subscribed_to_app ?? false)) {
+  // If Meta verifies phone metadata and WABA subscription matches THIS app, mark live.
+  if (
+    checks.phone_metadata_ok &&
+    (checks.waba_subscribed_to_app ?? false) &&
+    checks.app_id_matched !== false &&
+    checks.webhook_override_ok !== false
+  ) {
     if (!config.registered_at) {
       const now = new Date().toISOString()
       await supabase
@@ -151,12 +216,17 @@ export async function GET() {
 
   const live =
     checks.phone_metadata_ok &&
-    (checks.waba_subscribed_to_app ?? false)
+    (checks.waba_subscribed_to_app ?? false) &&
+    checks.app_id_matched !== false &&
+    checks.webhook_override_ok !== false
 
   return NextResponse.json({
     live,
     checks,
     errors,
+    expected_app_id: expectedAppId,
+    token_app: tokenApp,
+    subscribed_apps: subscribedApps,
     last_registration_error: config.last_registration_error ?? null,
     registered_at: config.registered_at ?? null,
     subscribed_apps_at: config.subscribed_apps_at ?? null,

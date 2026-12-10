@@ -132,6 +132,13 @@ export function WhatsAppConfig() {
     live: boolean;
     checks: Record<string, boolean | null>;
     errors?: string[];
+    expected_app_id?: string | null;
+    token_app?: { appId: string | null; application: string | null; isValid: boolean | null } | null;
+    subscribed_apps?: Array<{
+      id: string | null;
+      name: string | null;
+      override_callback_uri: string | null;
+    }>;
     last_registration_error?: string | null;
     registered_at?: string | null;
     subscribed_apps_at?: string | null;
@@ -635,12 +642,14 @@ export function WhatsAppConfig() {
             <p
               className={
                 'mt-1 text-xs ' +
-                (wabaSubscription.subscribed === false
+                (wabaSubscription.subscribed === false ||
+                wabaSubscription.app_id_match === false
                   ? 'text-amber-300'
                   : 'text-muted-foreground')
               }
             >
-              {wabaSubscription.subscribed === false
+              {wabaSubscription.subscribed === false ||
+              wabaSubscription.app_id_match === false
                 ? t('wabaNotSubscribed')
                 : wabaSubscription.subscribed === true
                   ? t('wabaSubscribed')
@@ -741,6 +750,38 @@ export function WhatsAppConfig() {
                     </li>
                   ))}
                 </ul>
+                {(registrationProbe.token_app || (registrationProbe.subscribed_apps?.length ?? 0) > 0) && (
+                  <div className="pt-1 space-y-0.5 text-muted-foreground border-t border-border/60">
+                    {registrationProbe.expected_app_id && (
+                      <div>
+                        b4u.chat App ID: <code>{registrationProbe.expected_app_id}</code>
+                      </div>
+                    )}
+                    {registrationProbe.token_app && (
+                      <div>
+                        Token App:{' '}
+                        <code>
+                          {registrationProbe.token_app.application ?? 'Unknown'} (
+                          {registrationProbe.token_app.appId ?? '?'})
+                        </code>
+                      </div>
+                    )}
+                    {registrationProbe.subscribed_apps &&
+                      registrationProbe.subscribed_apps.length > 0 && (
+                        <div>
+                          WABA Subscribed Apps:{' '}
+                          <code>
+                            {registrationProbe.subscribed_apps
+                              .map(
+                                (a) =>
+                                  `${a.name ?? 'App'} (${a.id ?? '?'})${a.override_callback_uri ? ` -> ${a.override_callback_uri}` : ''}`,
+                              )
+                              .join(', ')}
+                          </code>
+                        </div>
+                      )}
+                  </div>
+                )}
                 {(registrationProbe.errors ?? []).length > 0 && (
                   <ul className="pt-1 space-y-0.5 text-red-300">
                     {registrationProbe.errors?.map((e, i) => (

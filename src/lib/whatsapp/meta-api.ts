@@ -296,6 +296,47 @@ export interface SubscribedApp {
     name?: string
     link?: string
   }
+  override_callback_uri?: string
+}
+
+export interface TokenAppMetadata {
+  appId: string | null
+  application: string | null
+  isValid: boolean | null
+}
+
+/**
+ * Inspect which Meta App issued the stored access token via /debug_token.
+ * Non-fatal diagnostic: returns null when META_APP_ID / META_APP_SECRET
+ * are missing or Meta denies inspection.
+ */
+export async function debugMetaAccessToken(args: {
+  inputToken: string
+  appId?: string | null
+  appSecret?: string | null
+}): Promise<TokenAppMetadata | null> {
+  const appId = args.appId?.trim()
+  const appSecret = args.appSecret?.trim()
+  if (!appId || !appSecret || !args.inputToken) return null
+  try {
+    const appAccessToken = `${appId}|${appSecret}`
+    const url =
+      `${META_API_BASE}/debug_token?input_token=${encodeURIComponent(args.inputToken)}` +
+      `&access_token=${encodeURIComponent(appAccessToken)}`
+    const response = await fetch(url)
+    if (!response.ok) return null
+    const json = (await response.json()) as {
+      data?: { app_id?: string | number; application?: string; is_valid?: boolean }
+    }
+    if (!json.data) return null
+    return {
+      appId: json.data.app_id != null ? String(json.data.app_id) : null,
+      application: json.data.application ?? null,
+      isValid: typeof json.data.is_valid === 'boolean' ? json.data.is_valid : null,
+    }
+  } catch {
+    return null
+  }
 }
 
 /**

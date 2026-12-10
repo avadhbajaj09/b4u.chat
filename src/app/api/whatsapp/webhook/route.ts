@@ -254,6 +254,7 @@ export async function POST(request: Request) {
   const signature = request.headers.get('x-hub-signature-256')
 
   if (!verifyMetaWebhookSignature(rawBody, signature)) {
+    console.error('[webhook] Rejected POST: invalid x-hub-signature-256 (check META_APP_SECRET or which Meta App sent this event)')
     return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
   }
 
@@ -263,6 +264,17 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
+
+  const summaryParts = (body.entry ?? []).flatMap((e) =>
+    (e.changes ?? []).map((c) => {
+      const pnId = c.value?.metadata?.phone_number_id ?? 'none'
+      const msgCount = c.value?.messages?.length ?? 0
+      const echoCount = c.value?.message_echoes?.length ?? 0
+      const statusCount = c.value?.statuses?.length ?? 0
+      return `${c.field}(pn=${pnId},m=${msgCount},e=${echoCount},s=${statusCount})`
+    }),
+  )
+  console.info('[webhook] POST received:', summaryParts.join(', ') || 'empty')
 
   // Process AFTER the response so we ack Meta within their ~20s timeout
   // (a slow ack triggers Meta retries + duplicate inserts), while still
