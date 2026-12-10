@@ -203,30 +203,48 @@ ALTER TABLE public.travel_incidents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.travel_performance_metrics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.travel_document_uploads ENABLE ROW LEVEL SECURITY;
 
--- Strict tenant isolation policies using is_account_member()
+-- Strict tenant isolation policies using is_account_member() (idempotent)
+DROP POLICY IF EXISTS travel_workspaces_select ON public.travel_workspaces;
 CREATE POLICY travel_workspaces_select ON public.travel_workspaces FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_workspaces_modify ON public.travel_workspaces;
 CREATE POLICY travel_workspaces_modify ON public.travel_workspaces FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_leads_select ON public.travel_leads;
 CREATE POLICY travel_leads_select ON public.travel_leads FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_leads_modify ON public.travel_leads;
 CREATE POLICY travel_leads_modify ON public.travel_leads FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_quotes_select ON public.travel_quotes;
 CREATE POLICY travel_quotes_select ON public.travel_quotes FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_quotes_modify ON public.travel_quotes;
 CREATE POLICY travel_quotes_modify ON public.travel_quotes FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_bookings_select ON public.travel_bookings;
 CREATE POLICY travel_bookings_select ON public.travel_bookings FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_bookings_modify ON public.travel_bookings;
 CREATE POLICY travel_bookings_modify ON public.travel_bookings FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_payments_select ON public.travel_payments;
 CREATE POLICY travel_payments_select ON public.travel_payments FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_payments_modify ON public.travel_payments;
 CREATE POLICY travel_payments_modify ON public.travel_payments FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_jobs_select ON public.travel_durable_jobs;
 CREATE POLICY travel_jobs_select ON public.travel_durable_jobs FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_jobs_modify ON public.travel_durable_jobs;
 CREATE POLICY travel_jobs_modify ON public.travel_durable_jobs FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_incidents_select ON public.travel_incidents;
 CREATE POLICY travel_incidents_select ON public.travel_incidents FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_incidents_modify ON public.travel_incidents;
 CREATE POLICY travel_incidents_modify ON public.travel_incidents FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_metrics_select ON public.travel_performance_metrics;
 CREATE POLICY travel_metrics_select ON public.travel_performance_metrics FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_metrics_modify ON public.travel_performance_metrics;
 CREATE POLICY travel_metrics_modify ON public.travel_performance_metrics FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_docs_select ON public.travel_document_uploads;
 CREATE POLICY travel_docs_select ON public.travel_document_uploads FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_docs_modify ON public.travel_document_uploads;
 CREATE POLICY travel_docs_modify ON public.travel_document_uploads FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));

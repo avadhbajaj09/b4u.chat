@@ -319,36 +319,58 @@ ALTER TABLE public.travel_suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.travel_quotations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.travel_payment_records ENABLE ROW LEVEL SECURITY;
 
--- Tenant-scoped RLS policies
+-- Tenant-scoped RLS policies (idempotent)
+DROP POLICY IF EXISTS travel_settings_select ON public.travel_settings;
 CREATE POLICY travel_settings_select ON public.travel_settings FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_settings_modify ON public.travel_settings;
 CREATE POLICY travel_settings_modify ON public.travel_settings FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_service_registry_select ON public.travel_service_registry;
 CREATE POLICY travel_service_registry_select ON public.travel_service_registry FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_service_registry_modify ON public.travel_service_registry;
 CREATE POLICY travel_service_registry_modify ON public.travel_service_registry FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_lead_events_select ON public.travel_lead_events;
 CREATE POLICY travel_lead_events_select ON public.travel_lead_events FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_lead_events_modify ON public.travel_lead_events;
 CREATE POLICY travel_lead_events_modify ON public.travel_lead_events FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_requirements_select ON public.travel_requirements;
 CREATE POLICY travel_requirements_select ON public.travel_requirements FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_requirements_modify ON public.travel_requirements;
 CREATE POLICY travel_requirements_modify ON public.travel_requirements FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_campaign_routes_select ON public.travel_campaign_routes;
 CREATE POLICY travel_campaign_routes_select ON public.travel_campaign_routes FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_campaign_routes_modify ON public.travel_campaign_routes;
 CREATE POLICY travel_campaign_routes_modify ON public.travel_campaign_routes FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_flow_submissions_select ON public.travel_flow_submissions;
 CREATE POLICY travel_flow_submissions_select ON public.travel_flow_submissions FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_flow_submissions_modify ON public.travel_flow_submissions;
 CREATE POLICY travel_flow_submissions_modify ON public.travel_flow_submissions FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_audio_transcriptions_select ON public.travel_audio_transcriptions;
 CREATE POLICY travel_audio_transcriptions_select ON public.travel_audio_transcriptions FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_audio_transcriptions_modify ON public.travel_audio_transcriptions;
 CREATE POLICY travel_audio_transcriptions_modify ON public.travel_audio_transcriptions FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_owner_notifications_select ON public.travel_owner_notifications;
 CREATE POLICY travel_owner_notifications_select ON public.travel_owner_notifications FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_owner_notifications_modify ON public.travel_owner_notifications;
 CREATE POLICY travel_owner_notifications_modify ON public.travel_owner_notifications FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_suppliers_select ON public.travel_suppliers;
 CREATE POLICY travel_suppliers_select ON public.travel_suppliers FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_suppliers_modify ON public.travel_suppliers;
 CREATE POLICY travel_suppliers_modify ON public.travel_suppliers FOR ALL USING (is_account_member(account_id, 'admin')) WITH CHECK (is_account_member(account_id, 'admin'));
 
+DROP POLICY IF EXISTS travel_quotations_select ON public.travel_quotations;
 CREATE POLICY travel_quotations_select ON public.travel_quotations FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_quotations_modify ON public.travel_quotations;
 CREATE POLICY travel_quotations_modify ON public.travel_quotations FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
 
+DROP POLICY IF EXISTS travel_payment_records_select ON public.travel_payment_records;
 CREATE POLICY travel_payment_records_select ON public.travel_payment_records FOR SELECT USING (is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS travel_payment_records_modify ON public.travel_payment_records;
 CREATE POLICY travel_payment_records_modify ON public.travel_payment_records FOR ALL USING (is_account_member(account_id, 'agent')) WITH CHECK (is_account_member(account_id, 'agent'));
