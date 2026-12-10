@@ -1,20 +1,19 @@
 # B4U.chat — WhatsApp Regression & End-to-End Test Matrix
 
-## 1. Automated Unit & Integration Tests Verified (Post-Implementation)
-Executed in local repo with mocked Meta Graph API / Supabase clients (plus `npm run typecheck`, `eslint` 0 errors / 6 warnings, and `next build` exit 0 across `112` files / `1,156` tests):
+## 1. Automated Unit & Integration Tests Verified (Post-Fix)
+Executed in local repo (`2026-12-10`) with mocked Meta Graph API / Supabase clients (plus `npm run typecheck`, `eslint` 0 errors, and `next build` exit 0 across **`113` files / `1,161` tests**):
 - `src/app/api/whatsapp/webhook/route.test.ts` — **30/30 passed**:
   - Signature verification (`x-hub-signature-256` fail closed, multi-app comma-separated secrets)
   - Idempotent replay handling via `(conversation_id, message_id)`
   - Template webhook field routing, failed status persistence, BSUID & phone normalization
-- `src/lib/whatsapp/connection-health.test.ts` — **7/7 passed**:
-  - Healthy + inbound traffic observed vs outgoing-only (`incoming_messages_not_verified`)
-  - Level 1 Phone Number `webhook_configuration` override mismatch (`webhook_routing_error`)
-  - Level 2 WABA `override_callback_uri` mismatch and missing/wrong `META_APP_ID` subscription (`subscription_missing`)
-  - Level 3 Token App mismatch and expired/corrupt token (`token_expired` / `webhook_routing_error`)
-  - Database/unconfigured states (`database_mapping_error`, `unknown`)
-- `src/lib/whatsapp/registration.test.ts` — **9/9 passed**:
-  - `registerPhoneNumber` 6-digit PIN + idempotent already-registered
-  - `subscribeWabaToApp`, `getSubscribedApps`
+- `src/lib/whatsapp/connection-health.test.ts` — **9/9 passed**:
+  - Canonical domain normalization & strict URI validation (`https://b4u.chat/api/whatsapp/webhook` passes; `www.b4u.chat`, trailing `/`, `http://`, and legacy domains flagged as `webhook_routing_error` / `webhookRoutingClean: false`)
+  - Stale/historical inbound guard: `lastInboundAt` predating `registeredAt`/`subscribedAppsAt` or older than 7 days (`2026-11-17`) marks `inboundTrafficObserved: false` & `inboundTrafficStale: true`
+  - Level 1 Phone Number `webhook_configuration` override & Level 2 WABA `override_callback_uri` conflicts
+  - Missing/wrong `META_APP_ID` subscription (`subscription_missing`), token App mismatch, expired/corrupt token, DB/unconfigured states
+- `src/app/api/whatsapp/health/route.test.ts` — **1/1 passed**:
+  - `POST /api/whatsapp/health` (`repair_subscription`) rejects non-canonical `www.b4u.chat` overrides (`400`), clears Level 1 + Level 2 overrides back to App Default via empty-body `POST /{wabaId}/subscribed_apps` without removing `Business Agent`, and respects stale historical inbound
+- `src/lib/whatsapp/registration.test.ts` — **9/9 passed**
 - `src/lib/whatsapp/meta-api.test.ts` — **13/13 passed**
 
 ---

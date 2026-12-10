@@ -8,6 +8,10 @@ import {
   subscribeWabaToApp,
 } from '@/lib/whatsapp/meta-api';
 import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing';
+import {
+  getCanonicalProductionHost,
+  isCanonicalWebhookUri,
+} from '@/lib/whatsapp/canonical-domain';
 
 export const dynamic = 'force-dynamic';
 
@@ -500,7 +504,10 @@ async function completeOAuthOnboarding(params: {
   }).catch(() => null);
   if (
     phoneWebhook?.overrideCallbackUri &&
-    !phoneWebhook.overrideCallbackUri.includes('b4u.chat/api/whatsapp/webhook')
+    !isCanonicalWebhookUri(
+      phoneWebhook.overrideCallbackUri,
+      getCanonicalProductionHost(),
+    )
   ) {
     onboardingWarning = `Phone has webhook_configuration override pointing to "${phoneWebhook.overrideCallbackUri}".`;
   }

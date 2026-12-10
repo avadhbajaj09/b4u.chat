@@ -24,6 +24,10 @@ import {
 } from '@/lib/whatsapp/waba-pairing'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { fetchWhatsAppAccountOverview } from '@/lib/whatsapp/account-overview'
+import {
+  getCanonicalProductionHost,
+  isCanonicalWebhookUri,
+} from '@/lib/whatsapp/canonical-domain'
 
 /**
  * Resolve the caller's account_id from their profile. Inlined here
@@ -542,7 +546,10 @@ export async function POST(request: Request) {
       }).catch(() => null)
       if (
         phoneWebhookCfg?.overrideCallbackUri &&
-        !phoneWebhookCfg.overrideCallbackUri.includes('b4u.chat/api/whatsapp/webhook') &&
+        !isCanonicalWebhookUri(
+          phoneWebhookCfg.overrideCallbackUri,
+          getCanonicalProductionHost(),
+        ) &&
         !registrationError
       ) {
         registrationError = `Phone number has a conflicting webhook_configuration override pointing to "${phoneWebhookCfg.overrideCallbackUri}".`

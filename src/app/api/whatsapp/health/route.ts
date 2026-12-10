@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
+import {
+  getCanonicalProductionHost,
+  getCanonicalWebhookUrl,
+  isCanonicalWebhookUri,
+} from '@/lib/whatsapp/canonical-domain';
 import { evaluateWhatsAppConnectionHealth } from '@/lib/whatsapp/connection-health';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
+  clearPhoneWebhookOverride,
   debugMetaAccessToken,
   getPhoneWebhookConfiguration,
   getSubscribedApps,
@@ -14,19 +20,10 @@ import {
   type SubscribedApp,
 } from '@/lib/whatsapp/meta-api';
 
-function expectedWebhookHostFromEnv(): string {
-  const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://b4u.chat').trim();
-  try {
-    return new URL(siteUrl).hostname;
-  } catch {
-    return 'b4u.chat';
-  }
-}
-
 async function runAccountHealthDiagnostics(accountId: string) {
   const db = supabaseAdmin();
   const expectedAppId = process.env.META_APP_ID?.trim() || null;
-  const expectedWebhookHost = expectedWebhookHostFromEnv();
+  const expectedWebhookHost = getCanonicalProductionHost();
 
   const { data: config, error: cfgErr } = await db
     .from('whatsapp_config')
@@ -290,17 +287,51 @@ export async function POST(request: Request) {
       );
     }
 
+    const expectedHost = getCanonicalProductionHost();
+    const canonicalWebhookUrl = getCanonicalWebhookUrl();
+    const requestedOverride = body.overrideCallbackUri?.trim() || undefined;
+    if (requestedOverride && !isCanonicalWebhookUri(requestedOverride, expectedHost)) {
+      return NextResponse.json(
+        {
+          error: `Refusing non-canonical webhook override "${requestedOverride}". Use canonical ${canonicalWebhookUrl} or omit to clear override back to App Default.`,
+        },
+        { status: 400 },
+      );
+    }
+
     const verifyToken =
       (config.verify_token ? decrypt(config.verify_token) : '') ||
       process.env.WHATSAPP_VERIFY_TOKEN?.trim() ||
       undefined;
 
+    // Safely clear/repair Level 1 phone-number override if a conflicting one is active.
+    let level1Warning: string | null = null;
+    const phoneCfg = await getPhoneWebhookConfiguration({
+      phoneNumberId: config.phone_number_id,
+      accessToken,
+    }).catch(() => null);
+    if (
+      phoneCfg?.overrideCallbackUri &&
+      !isCanonicalWebhookUri(phoneCfg.overrideCallbackUri, expectedHost)
+    ) {
+      try {
+        await clearPhoneWebhookOverride({
+          phoneNumberId: config.phone_number_id,
+          accessToken,
+        });
+      } catch (err) {
+        level1Warning = `Level 1 phone override ("${phoneCfg.overrideCallbackUri}") could not be cleared automatically: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+
+    // Step 1: Subscribe without override (reverts any invalid WABA override like www.b4u.chat
+    // back to App Default https://b4u.chat/api/whatsapp/webhook without removing Business Agent).
     try {
       await subscribeWabaToApp({
         wabaId: config.waba_id,
         accessToken,
-        ...(body.overrideCallbackUri
-          ? { overrideCallbackUri: body.overrideCallbackUri, verifyToken }
+        ...(requestedOverride
+          ? { overrideCallbackUri: requestedOverride, verifyToken }
           : {}),
       });
     } catch (err) {
@@ -315,18 +346,31 @@ export async function POST(request: Request) {
       );
     }
 
+    const updatedPre = await runAccountHealthDiagnostics(ctx.accountId);
+    const subOk =
+      updatedPre.evaluation.checks.wabaSubscribedToApp &&
+      updatedPre.evaluation.checks.webhookRoutingClean;
     const nowIso = new Date().toISOString();
+    const repairErrors = [
+      ...(level1Warning ? [level1Warning] : []),
+      ...(!subOk ? updatedPre.evaluation.issues : []),
+    ];
+
     await db
       .from('whatsapp_config')
       .update({
-        subscribed_apps_at: nowIso,
-        last_registration_error: null,
+        ...(subOk ? { subscribed_apps_at: nowIso } : {}),
+        last_registration_error: subOk ? null : repairErrors[0] ?? 'Subscription verification pending',
         updated_at: nowIso,
       })
       .eq('account_id', ctx.accountId);
 
     const updated = await runAccountHealthDiagnostics(ctx.accountId);
-    return NextResponse.json({ repaired: true, ...updated });
+    return NextResponse.json({
+      repaired: subOk && !level1Warning,
+      warning: level1Warning,
+      ...updated,
+    });
   }
 
   if (body.action === 'send_diagnostic_test') {

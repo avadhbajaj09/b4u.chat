@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getCanonicalProductionHost,
+  getCanonicalWebhookUrl,
+  isCanonicalWebhookUri,
+} from './canonical-domain';
+import {
   evaluateWhatsAppConnectionHealth,
   type ConnectionHealthInput,
 } from './connection-health';
@@ -50,6 +55,7 @@ function healthyInput(
     lastOutboundAt: '2026-12-10T03:04:00Z',
     lastStatusAt: '2026-12-10T03:04:05Z',
     lastFailedReason: null,
+    now: new Date('2026-12-10T04:00:00Z'),
     ...overrides,
   };
 }
@@ -197,7 +203,49 @@ describe('evaluateWhatsAppConnectionHealth', () => {
         ],
       }),
     );
-    expect(wwwOverride.status).toBe('healthy');
-    expect(wwwOverride.checks.webhookRoutingClean).toBe(true);
+    expect(wwwOverride.status).toBe('webhook_routing_error');
+    expect(wwwOverride.onboardingStage).toBe('outgoing_messaging_ready');
+    expect(wwwOverride.checks.webhookRoutingClean).toBe(false);
+    expect(wwwOverride.wabaOverrideConflict).toBe(
+      'https://www.b4u.chat/api/whatsapp/webhook',
+    );
+  });
+
+  it('rejects historical/stale inbound traffic as proof of current connectivity', () => {
+    const preSub = evaluateWhatsAppConnectionHealth(
+      healthyInput({
+        subscribedAppsAt: '2026-12-10T03:00:00Z',
+        lastInboundAt: '2026-11-17T11:13:02Z',
+        lastOutboundAt: '2026-12-10T03:11:24Z',
+      }),
+    );
+    expect(preSub.status).toBe('incoming_messages_not_verified');
+    expect(preSub.onboardingStage).toBe('outgoing_messaging_ready');
+    expect(preSub.checks.inboundTrafficObserved).toBe(false);
+    expect(preSub.inboundTrafficStale).toBe(true);
+
+    const aged = evaluateWhatsAppConnectionHealth(
+      healthyInput({
+        registeredAt: '2026-11-01T00:00:00Z',
+        subscribedAppsAt: '2026-11-01T00:00:00Z',
+        lastInboundAt: '2026-11-17T11:13:02Z',
+        now: new Date('2026-12-10T04:00:00Z'),
+      }),
+    );
+    expect(aged.status).toBe('incoming_messages_not_verified');
+    expect(aged.checks.inboundTrafficObserved).toBe(false);
+    expect(aged.inboundTrafficStale).toBe(true);
+  });
+
+  it('enforces canonical domain URL normalization and strict webhook URI checks', () => {
+    expect(getCanonicalProductionHost('https://www.b4u.chat')).toBe('b4u.chat');
+    expect(getCanonicalWebhookUrl('https://www.b4u.chat')).toBe(
+      'https://b4u.chat/api/whatsapp/webhook',
+    );
+    expect(isCanonicalWebhookUri('https://b4u.chat/api/whatsapp/webhook')).toBe(true);
+    expect(isCanonicalWebhookUri('https://www.b4u.chat/api/whatsapp/webhook')).toBe(false);
+    expect(isCanonicalWebhookUri('https://b4u.chat/api/whatsapp/webhook/')).toBe(false);
+    expect(isCanonicalWebhookUri('http://b4u.chat/api/whatsapp/webhook')).toBe(false);
+    expect(isCanonicalWebhookUri('https://shikhabajaj.online/api/whatsapp/webhook')).toBe(false);
   });
 });

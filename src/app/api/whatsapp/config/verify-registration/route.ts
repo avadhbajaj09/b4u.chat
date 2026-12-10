@@ -8,6 +8,10 @@ import {
   verifyPhoneNumber,
 } from '@/lib/whatsapp/meta-api'
 import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing'
+import {
+  getCanonicalProductionHost,
+  isCanonicalWebhookUri,
+} from '@/lib/whatsapp/canonical-domain'
 
 /**
  * GET /api/whatsapp/config/verify-registration
@@ -138,10 +142,11 @@ export async function GET() {
       phoneNumberId: config.phone_number_id,
       accessToken,
     }).catch(() => null)
+    const canonicalHost = getCanonicalProductionHost()
     phoneWebhookOverride = phoneCfg?.overrideCallbackUri?.trim() || null
     if (
       phoneWebhookOverride &&
-      !phoneWebhookOverride.includes('b4u.chat/api/whatsapp/webhook')
+      !isCanonicalWebhookUri(phoneWebhookOverride, canonicalHost)
     ) {
       checks.webhook_override_ok = false
       errors.push(
@@ -174,8 +179,10 @@ export async function GET() {
         : subs[0]
       const overrideUri = matchedEntry?.override_callback_uri?.trim() || null
       if (overrideUri) {
-        const pointsHere =
-          overrideUri.includes('b4u.chat/api/whatsapp/webhook')
+        const pointsHere = isCanonicalWebhookUri(
+          overrideUri,
+          getCanonicalProductionHost(),
+        )
         checks.webhook_override_ok = pointsHere
         if (!pointsHere) {
           errors.push(

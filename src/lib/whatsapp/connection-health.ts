@@ -3,6 +3,7 @@ import type {
   SubscribedApp,
   TokenAppMetadata,
 } from './meta-api';
+import { isCanonicalWebhookUri } from './canonical-domain';
 import { appSubscriptionState } from './waba-pairing';
 
 export type ConnectionHealthStatus =
@@ -45,6 +46,10 @@ export interface ConnectionHealthInput {
   lastOutboundAt: string | null;
   lastStatusAt: string | null;
   lastFailedReason: string | null;
+  /** Optional clock override for deterministic unit tests. */
+  now?: Date;
+  /** Maximum age in days for lastInboundAt to prove active inbound traffic (default 7). */
+  inboundRecencyDays?: number;
 }
 
 export interface ConnectionHealthEvaluation {
@@ -56,6 +61,7 @@ export interface ConnectionHealthEvaluation {
   wabaOverrideConflict: string | null;
   tokenAppMismatch: boolean;
   tokenExpired: boolean;
+  inboundTrafficStale: boolean;
   missingPermissions: string[];
   issues: string[];
   checks: {
@@ -79,16 +85,56 @@ function callbackMatchesExpectedHost(
   expectedHost: string,
 ): boolean {
   if (!uri || !uri.trim()) return true;
-  try {
-    const parsed = new URL(uri.trim());
-    const normalize = (h: string) => h.toLowerCase().replace(/^www\./, '');
-    return (
-      normalize(parsed.hostname) === normalize(expectedHost) &&
-      parsed.pathname.includes('/api/whatsapp/webhook')
-    );
-  } catch {
-    return false;
+  return isCanonicalWebhookUri(uri, expectedHost);
+}
+
+const DEFAULT_INBOUND_RECENCY_DAYS = 7;
+
+function parseValidTimeMs(ts: string | null | undefined): number | null {
+  if (!ts) return null;
+  const ms = Date.parse(ts);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function evaluateInboundFreshness(args: {
+  lastInboundAt: string | null;
+  registeredAt: string | null;
+  subscribedAppsAt: string | null;
+  nowMs: number;
+  recencyWindowMs: number;
+}): { observed: boolean; stale: boolean; reason: string | null } {
+  const inboundMs = parseValidTimeMs(args.lastInboundAt);
+  if (inboundMs === null) {
+    return { observed: false, stale: false, reason: null };
   }
+
+  const regMs = parseValidTimeMs(args.registeredAt);
+  if (regMs !== null && inboundMs < regMs) {
+    return {
+      observed: false,
+      stale: true,
+      reason: `Historical inbound message (${args.lastInboundAt}) predates current registration (${args.registeredAt}) and does not prove active inbound routing.`,
+    };
+  }
+
+  const subMs = parseValidTimeMs(args.subscribedAppsAt);
+  if (subMs !== null && inboundMs < subMs) {
+    return {
+      observed: false,
+      stale: true,
+      reason: `Historical inbound message (${args.lastInboundAt}) predates current WABA subscription (${args.subscribedAppsAt}) and does not prove active inbound routing.`,
+    };
+  }
+
+  if (args.nowMs - inboundMs > args.recencyWindowMs) {
+    return {
+      observed: false,
+      stale: true,
+      reason: `Latest recorded inbound message (${args.lastInboundAt}) is older than ${Math.round(args.recencyWindowMs / 86_400_000)} days; send a live test message to verify active inbound delivery.`,
+    };
+  }
+
+  return { observed: true, stale: false, reason: null };
 }
 
 export function evaluateWhatsAppConnectionHealth(
@@ -106,6 +152,7 @@ export function evaluateWhatsAppConnectionHealth(
       wabaOverrideConflict: null,
       tokenAppMismatch: false,
       tokenExpired: false,
+      inboundTrafficStale: false,
       missingPermissions: [],
       issues: ['Database connectivity or whatsapp_config mapping query failed.'],
       checks: {
@@ -130,6 +177,7 @@ export function evaluateWhatsAppConnectionHealth(
       wabaOverrideConflict: null,
       tokenAppMismatch: false,
       tokenExpired: false,
+      inboundTrafficStale: false,
       missingPermissions: [],
       issues: ['No WhatsApp configuration saved for this workspace.'],
       checks: {
@@ -154,6 +202,7 @@ export function evaluateWhatsAppConnectionHealth(
       wabaOverrideConflict: null,
       tokenAppMismatch: false,
       tokenExpired: true,
+      inboundTrafficStale: false,
       missingPermissions: [],
       issues: [
         'Stored access token could not be decrypted with ENCRYPTION_KEY. Re-enter token.',
@@ -165,7 +214,7 @@ export function evaluateWhatsAppConnectionHealth(
         phoneNumberRegistered: Boolean(input.registeredAt),
         wabaSubscribedToApp: false,
         webhookRoutingClean: false,
-        inboundTrafficObserved: Boolean(input.lastInboundAt),
+        inboundTrafficObserved: false,
       },
     };
   }
@@ -263,7 +312,20 @@ export function evaluateWhatsAppConnectionHealth(
     subState.subscribed && subState.appIdMatch !== false && !input.wabaSubError;
   const webhookRoutingClean = !phoneOverrideConflict && !wabaOverrideConflict;
   const outgoingReady = input.phoneMetadataOk && !tokenExpired;
-  const inboundTrafficObserved = Boolean(input.lastInboundAt);
+  const recencyDays = input.inboundRecencyDays ?? DEFAULT_INBOUND_RECENCY_DAYS;
+  const nowMs = (input.now ?? new Date()).getTime();
+  const inboundCheck = evaluateInboundFreshness({
+    lastInboundAt: input.lastInboundAt,
+    registeredAt: input.registeredAt,
+    subscribedAppsAt: input.subscribedAppsAt,
+    nowMs,
+    recencyWindowMs: recencyDays * 86_400_000,
+  });
+  const inboundTrafficObserved = inboundCheck.observed;
+  const inboundTrafficStale = inboundCheck.stale;
+  if (inboundCheck.reason) {
+    issues.push(inboundCheck.reason);
+  }
   const phoneNumberRegistered = Boolean(input.registeredAt);
 
   // Determine overall granular status (never mark healthy solely because outgoing works!)
@@ -310,6 +372,7 @@ export function evaluateWhatsAppConnectionHealth(
     wabaOverrideConflict,
     tokenAppMismatch,
     tokenExpired,
+    inboundTrafficStale,
     missingPermissions,
     issues,
     checks: {

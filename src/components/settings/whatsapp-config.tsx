@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'sonner';
+import { getCanonicalWebhookUrl } from '@/lib/whatsapp/canonical-domain';
 import {
   Eye,
   EyeOff,
@@ -153,6 +154,7 @@ export function WhatsAppConfig() {
       status: string;
       onboardingStage: string;
       effectiveCallbackUrl: string;
+      inboundTrafficStale?: boolean;
       issues: string[];
       checks: Record<string, boolean>;
     };
@@ -182,10 +184,9 @@ export function WhatsAppConfig() {
   const [testTargetPhone, setTestTargetPhone] = useState('');
   const [sendingTestMsg, setSendingTestMsg] = useState(false);
 
-  const webhookUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/api/whatsapp/webhook`
-      : '';
+  const webhookUrl = getCanonicalWebhookUrl(
+    typeof window !== 'undefined' ? window.location.origin : undefined,
+  );
 
   const fetchConfig = useCallback(async (acctId: string) => {
     setLoading(true);
@@ -512,7 +513,16 @@ export function WhatsAppConfig() {
         return;
       }
       setHealthReport(data);
-      toast.success('WABA webhook subscription & override updated.');
+      if (data.warning) {
+        toast.warning(data.warning);
+      } else if (data.repaired === false) {
+        toast.error(
+          data.evaluation?.issues?.[0] ||
+            'WABA subscription updated, but token/override still needs attention.',
+        );
+      } else {
+        toast.success('WABA webhook subscription & canonical callback repaired.');
+      }
     } catch {
       toast.error('Subscription repair request failed');
     } finally {

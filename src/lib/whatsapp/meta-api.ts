@@ -375,6 +375,33 @@ export async function getPhoneWebhookConfiguration(args: {
 }
 
 /**
+ * Clear a phone-number-level `webhook_configuration` override (Level 1) so
+ * events fall back to WABA / App Default routing.
+ */
+export async function clearPhoneWebhookOverride(args: {
+  phoneNumberId: string
+  accessToken: string
+}): Promise<void> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${args.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      webhook_configuration: {
+        override_callback_uri: '',
+        verify_token: '',
+      },
+    }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+}
+
+/**
  * Inspect which Meta App issued the stored access token via /debug_token.
  * Non-fatal diagnostic: returns null when META_APP_ID / META_APP_SECRET
  * are missing or Meta denies inspection.
