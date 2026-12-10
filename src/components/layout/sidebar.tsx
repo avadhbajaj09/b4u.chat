@@ -26,6 +26,7 @@ import {
   Shield,
   ShoppingBag,
   Sparkles,
+  Stethoscope,
   Target,
   User,
   UserCog,
@@ -150,6 +151,8 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
   const isGssWorkspace =
     profile?.email?.toLowerCase() === "gsskhargone@gmail.com" ||
     account?.name?.toLowerCase().includes("gokuldas");
+  const isMedicalStoreWorkspace =
+    profile?.email?.toLowerCase() === "thebiryanistudio1@gmail.com";
   const visibleNavItems = isGurujiWorkspace
     ? [
         ...navItems,
@@ -160,7 +163,12 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
           ...navItems,
           { href: "/gss", label: "GSS Admissions", icon: GraduationCap, chip: "2027" },
         ]
-      : navItems;
+      : isMedicalStoreWorkspace
+        ? [
+            ...navItems,
+            { href: "/medical-store", label: "Medical Store", icon: Stethoscope, chip: "UP" },
+          ]
+        : navItems;
 
   // Close the drawer when route changes — users opened it to navigate,
   // so once they pick a destination the drawer should get out of the way.

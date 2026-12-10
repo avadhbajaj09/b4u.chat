@@ -96,6 +96,21 @@ export async function POST(request: Request, { params }: Params) {
       )
     }
 
+    // Keep isolated Medical Store automation pause state in sync when toggled from Inbox
+    try {
+      await supabase
+        .from('medical_store_leads')
+        .update({
+          automation_paused: paused,
+          conversation_status: paused ? 'Human Handover' : 'Active',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('account_id', accountId)
+        .eq('conversation_id', conversationId)
+    } catch {
+      // Non-fatal for accounts without medical store leads
+    }
+
     return NextResponse.json({ success: true, paused })
   } catch (err) {
     return toErrorResponse(err)

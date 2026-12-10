@@ -134,8 +134,12 @@ export function AiThreadBanner({
     [conversationId, currentUserId, onChange, t],
   );
 
-  // Account has no auto-reply → nothing to show. (Still loading → nothing.)
-  if (!autoReplyOn) return null;
+  const isMedicalHandover =
+    paused && Boolean(handoffSummary?.startsWith("[Medical Store Automation]"));
+
+  // Account has no auto-reply → nothing to show unless this thread was handed over
+  // by the isolated Medical Store automation and needs a Resume Automation action.
+  if (!autoReplyOn && !isMedicalHandover) return null;
 
   // Paused here (a human took over, or the model handed off).
   if (paused) {

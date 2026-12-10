@@ -36,6 +36,10 @@ import { syncInboundReply, syncDeliveryFailure } from '@/lib/google/sync'
 import { dispatchGurujiTravelInbound } from '@/lib/guruji-travel/runtime'
 import { syncOwnerNotificationStatus } from '@/lib/guruji-travel/notifications'
 import { dispatchGssAdmissionInbound } from '@/lib/gss/runtime'
+import {
+  dispatchMedicalStoreInbound,
+  shouldSkipPublicMediaMirrorForMedicalStore,
+} from '@/lib/medical-store/runtime'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -466,7 +470,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // Default ON: the column is NOT NULL DEFAULT TRUE, but a row
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
-          config.mirror_inbound_media !== false
+          config.mirror_inbound_media !== false,
+          phoneNumberId
         )
       }
     }
@@ -917,7 +922,8 @@ async function processMessage(
   accessToken: string,
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
-  mirrorMedia: boolean
+  mirrorMedia: boolean,
+  phoneNumberId?: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
@@ -970,12 +976,34 @@ async function processMessage(
     return
   }
 
+  // Never mirror private document uploads into the public `chat-media` bucket
+  // while an active Medical Store automation session is collecting documents.
+  let skipPublicMediaMirror = false
+  if (
+    mirrorMedia &&
+    phoneNumberId &&
+    (message.type === 'image' || message.type === 'document')
+  ) {
+    try {
+      skipPublicMediaMirror = await shouldSkipPublicMediaMirrorForMedicalStore(
+        supabaseAdmin(),
+        {
+          accountId,
+          phoneNumberId,
+          contactId: contactRecord.id,
+        }
+      )
+    } catch {
+      skipPublicMediaMirror = false
+    }
+  }
+
   // Parse message content based on type
   const { contentText, mediaUrl, mediaType, interactiveReplyId } =
     await parseMessageContent(
       message,
       accessToken,
-      mirrorMedia ? { accountId } : null
+      mirrorMedia && !skipPublicMediaMirror ? { accountId } : null
     )
 
   // Resolve swipe-reply context if present. A missing parent is fine —
@@ -1210,8 +1238,54 @@ async function processMessage(
     }
   }
 
+  // Isolated Medical Store Website Automation (runs ONLY for verified
+  // thebiryanistudio1@gmail.com workspace and authorized metadata.phone_number_id).
+  let medicalHandled = false
+  if (!travelHandled && !gssHandled && phoneNumberId) {
+    try {
+      let medicalContextTemplateName: string | null = null
+      if (replyToInternalId) {
+        const { data: parentMsg } = await supabaseAdmin()
+          .from('messages')
+          .select('template_name')
+          .eq('id', replyToInternalId)
+          .maybeSingle()
+        medicalContextTemplateName = (parentMsg?.template_name as string | null) ?? null
+      }
+      const medicalOutcome = await dispatchMedicalStoreInbound({
+        accountId,
+        userId: configOwnerUserId,
+        phoneNumberId,
+        contactId: contactRecord.id,
+        contactPhone: contactRecord.phone ?? message.from ?? null,
+        customerName: contactRecord.name ?? contact?.profile?.name ?? null,
+        conversationId: conversation.id,
+        inboundMessageId: message.id,
+        messageType: message.type,
+        contentText: contentText || message.text?.body || message.button?.text || '',
+        interactiveReplyId,
+        buttonPayload: message.button?.payload ?? null,
+        buttonText: message.button?.text ?? null,
+        mediaId: message.document?.id ?? message.image?.id ?? message.audio?.id ?? null,
+        mediaMimeType:
+          message.document?.mime_type ??
+          message.image?.mime_type ??
+          message.audio?.mime_type ??
+          mediaType ??
+          null,
+        mediaFileName: message.document?.filename ?? null,
+        contextTemplateName: medicalContextTemplateName,
+        conversationAiPaused: Boolean(conversation.ai_autoreply_disabled ?? conversation.ai_paused),
+        accessToken,
+      })
+      medicalHandled = medicalOutcome.handled
+    } catch (err) {
+      console.error('[medical-store] inbound dispatch failed:', err)
+    }
+  }
+
   // Keep automated sends paused until the production sender and inbox are verified.
-  if (!travelHandled && !gssHandled && process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
+  if (!travelHandled && !gssHandled && !medicalHandled && process.env.WHATSAPP_INBOUND_AUTOMATIONS_ENABLED === 'true') {
     // ============================================================
     // Flow runner dispatch.
     //

@@ -823,6 +823,56 @@ export interface SubmitMessageTemplateResult {
  * regular `Error('Meta API error: 429')`. The route handler
  * distinguishes 429 and shows a more actionable toast.
  */
+export interface MetaWabaTemplateSummary {
+  id: string
+  name: string
+  status: string
+  category?: string
+  language?: string
+}
+
+/**
+ * List existing message templates on a WABA (optionally filtered by name).
+ * Used for pre-creation duplicate detection and reading actual Meta status.
+ */
+export async function fetchWabaTemplates(args: {
+  wabaId: string
+  accessToken: string
+  name?: string
+}): Promise<MetaWabaTemplateSummary[]> {
+  const params = new URLSearchParams({
+    fields: 'id,name,status,category,language',
+    limit: '50',
+  })
+  if (args.name) params.set('name', args.name)
+  const url = `${META_API_BASE}/${args.wabaId}/message_templates?${params.toString()}`
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as {
+    data?: Array<{
+      id?: string
+      name?: string
+      status?: string
+      category?: string
+      language?: string
+    }>
+  }
+  return (data.data ?? [])
+    .filter((t) => Boolean(t.id && t.name))
+    .map((t) => ({
+      id: String(t.id),
+      name: String(t.name),
+      status: String(t.status ?? 'PENDING').toUpperCase(),
+      category: t.category ? String(t.category) : undefined,
+      language: t.language ? String(t.language) : undefined,
+    }))
+}
+
 export async function submitMessageTemplate(
   args: SubmitMessageTemplateArgs
 ): Promise<SubmitMessageTemplateResult> {
