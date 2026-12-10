@@ -16,7 +16,6 @@ import {
   GSS_CORE_SYSTEM_PROMPT,
   GSS_CUSTOM_FIELDS,
   GSS_FLOW_MODULES,
-  GSS_FLOW_NAME,
   GSS_INITIAL_TEMPLATE_NAME,
   GSS_INITIAL_TEMPLATE_PRIMARY,
   GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK,
@@ -35,7 +34,10 @@ import {
 import { createInitialGssState, processGssTurn, shouldRouteInboundToGss } from './ai-router';
 import { normalizeIndianPhoneE164 } from './campaign';
 import { reconcileTags } from './scoring';
-import { buildGssVisualFlowDefinition } from './visual-flow';
+import {
+  buildGssSkatingVisualFlowDefinition,
+  buildGssVisualFlowDefinition,
+} from './visual-flow';
 import type {
   GssConversationState,
   GssExamConfig,
@@ -508,48 +510,66 @@ export async function provisionGssWorkspace(
     });
   }
 
-  // 10) Native Visual Flow Builder graph (Draft by default)
+async function ensureVisualFlowExists(
+  db: SupabaseClient,
+  accountId: string,
+  userId: string,
+  flowDef: ReturnType<typeof buildGssVisualFlowDefinition> | ReturnType<typeof buildGssSkatingVisualFlowDefinition>,
+): Promise<string | null> {
+  const { data: existingFlow } = await db
+    .from('flows')
+    .select('id')
+    .eq('account_id', accountId)
+    .eq('name', flowDef.name)
+    .maybeSingle();
+  if (existingFlow?.id) {
+    return existingFlow.id as string;
+  }
+  const { data: newFlow } = await db
+    .from('flows')
+    .insert({
+      account_id: accountId,
+      user_id: userId,
+      name: flowDef.name,
+      description: flowDef.description,
+      status: flowDef.status,
+      trigger_type: flowDef.trigger_type,
+      trigger_config: flowDef.trigger_config,
+      entry_node_id: flowDef.entry_node_id,
+    })
+    .select('id')
+    .single();
+  if (!newFlow?.id) return null;
+
+  await db.from('flow_nodes').insert(
+    flowDef.nodes.map((n) => ({
+      flow_id: newFlow.id,
+      node_key: n.node_key,
+      node_type: n.node_type,
+      config: n.config,
+      position_x: n.position_x,
+      position_y: n.position_y,
+    })),
+  );
+  return newFlow.id as string;
+}
+
+  // 10) Native Visual Flow Builder graphs
   let flowId: string | null = wsRow.flow_id ?? null;
   if (!flowId) {
-    const { data: existingFlow } = await db
-      .from('flows')
-      .select('id')
-      .eq('account_id', args.accountId)
-      .eq('name', GSS_FLOW_NAME)
-      .maybeSingle();
-    if (existingFlow?.id) {
-      flowId = existingFlow.id;
-    } else {
-      const flowDef = buildGssVisualFlowDefinition();
-      const { data: newFlow } = await db
-        .from('flows')
-        .insert({
-          account_id: args.accountId,
-          user_id: authCheck.userId,
-          name: flowDef.name,
-          description: flowDef.description,
-          status: flowDef.status,
-          trigger_type: flowDef.trigger_type,
-          trigger_config: flowDef.trigger_config,
-          entry_node_id: flowDef.entry_node_id,
-        })
-        .select('id')
-        .single();
-      if (newFlow?.id) {
-        flowId = newFlow.id;
-        await db.from('flow_nodes').insert(
-          flowDef.nodes.map((n) => ({
-            flow_id: newFlow.id,
-            node_key: n.node_key,
-            node_type: n.node_type,
-            config: n.config,
-            position_x: n.position_x,
-            position_y: n.position_y,
-          })),
-        );
-      }
-    }
+    flowId = await ensureVisualFlowExists(
+      db,
+      args.accountId,
+      authCheck.userId,
+      buildGssVisualFlowDefinition(),
+    );
   }
+  const skatingFlowId = await ensureVisualFlowExists(
+    db,
+    args.accountId,
+    authCheck.userId,
+    buildGssSkatingVisualFlowDefinition(),
+  );
 
   // 11) 5 Draft Follow-Up Automations
   const followUpNames = [
@@ -788,6 +808,7 @@ export async function provisionGssWorkspace(
     verifiedDisplayPhone: authCheck.verifiedDisplayPhone,
     pipelineId,
     flowId,
+    skatingFlowId,
     templateId,
     templateStatus,
     templateFallbackUsed,

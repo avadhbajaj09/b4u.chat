@@ -341,6 +341,7 @@ export const GSS_INITIAL_TEMPLATE_TWO_BUTTON_FALLBACK: TemplatePayload = {
 };
 
 export const GSS_SKATING_TEMPLATE_NAME = 'gps_skating_academy_notice';
+export const GSS_SKATING_FLOW_NAME = 'GPS Skating Academy | Button Reply Flow';
 
 export const GSS_SKATING_ACADEMY_TEMPLATE: TemplatePayload = {
   name: GSS_SKATING_TEMPLATE_NAME,

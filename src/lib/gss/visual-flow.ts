@@ -1,4 +1,8 @@
-import { GSS_FLOW_NAME, GSS_INITIAL_TEMPLATE_NAME } from './constants';
+import {
+  GSS_FLOW_NAME,
+  GSS_INITIAL_TEMPLATE_NAME,
+  GSS_SKATING_FLOW_NAME,
+} from './constants';
 
 export interface VisualFlowNodeSpec {
   node_key: string;
@@ -254,6 +258,58 @@ export function buildGssVisualFlowDefinition() {
     status: 'draft' as const,
     trigger_type: 'manual' as const,
     trigger_config: {},
+    entry_node_id: 'start_00',
+    nodes,
+  };
+}
+
+export function buildGssSkatingVisualFlowDefinition() {
+  const nodes: VisualFlowNodeSpec[] = [
+    {
+      node_key: 'start_00',
+      node_type: 'start',
+      position_x: 100,
+      position_y: 220,
+      config: { next_node_key: 'msg_skating_followup' },
+    },
+    {
+      node_key: 'msg_skating_followup',
+      node_type: 'send_message',
+      position_x: 420,
+      position_y: 220,
+      config: {
+        text: [
+          'धन्यवाद! 🙏',
+          '',
+          'गोकुलदास स्केटिंग अकादमी में आपकी रुचि के लिए आभार। हमारी स्केटिंग कोच टीम जल्द ही आपसे संपर्क करेगी और आपको रजिस्ट्रेशन व फीस से जुड़ी पूरी जानकारी देगी। ⛸️',
+          '',
+          'आप चाहें तो हमारे स्केटिंग कोच से सीधे भी बात कर सकते हैं:',
+          '👤 अमन निगोले | स्केटिंग कोच',
+          '📞 +91 76976 91157',
+        ].join('\n'),
+        next_node_key: 'end_skating',
+      },
+    },
+    {
+      node_key: 'end_skating',
+      node_type: 'end',
+      position_x: 740,
+      position_y: 220,
+      config: {},
+    },
+  ];
+
+  return {
+    name: GSS_SKATING_FLOW_NAME,
+    description:
+      'GPS Skating Academy auto-reply flow for Registration, Fees Information, and Coach Contact buttons.',
+    status: 'active' as const,
+    trigger_type: 'keyword' as const,
+    trigger_config: {
+      keywords: ['रजिस्ट्रेशन करें', 'फीस की जानकारी', 'कोच से संपर्क करें'],
+      match_type: 'contains' as const,
+      case_sensitive: false,
+    },
     entry_node_id: 'start_00',
     nodes,
   };

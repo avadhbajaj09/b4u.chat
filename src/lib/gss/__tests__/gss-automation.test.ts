@@ -24,8 +24,13 @@ import {
   parseCallbackDateTimeIst,
 } from '../deadlines';
 import { applyScoringAction, reconcileTags } from '../scoring';
-import { buildGssVisualFlowDefinition } from '../visual-flow';
+import {
+  buildGssSkatingVisualFlowDefinition,
+  buildGssVisualFlowDefinition,
+} from '../visual-flow';
 import { verifyAuthorizedGssAccount } from '../runtime';
+import { validateFlowForActivation } from '@/lib/flows/validate';
+import { matchesKeywordTrigger } from '@/lib/flows/engine';
 import { validateTemplatePayload } from '@/lib/whatsapp/template-validators';
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
@@ -597,5 +602,28 @@ describe('Phase 23–29: Compliance, Tenant Isolation, Opt-Outs, Timeouts & Reco
       text: 'कोच से संपर्क करें',
       phone_number: '+917697691157',
     });
+  });
+
+  it('builds a valid active visual Flow matching all 3 Skating Academy buttons with Hindi coach-team reply', () => {
+    const flow = buildGssSkatingVisualFlowDefinition();
+    expect(flow.status).toBe('active');
+    expect(flow.trigger_type).toBe('keyword');
+    const issues = validateFlowForActivation(
+      {
+        name: flow.name,
+        trigger_type: flow.trigger_type,
+        trigger_config: flow.trigger_config,
+        entry_node_id: flow.entry_node_id,
+      },
+      flow.nodes,
+    ).filter((i) => i.severity === 'error');
+    expect(issues).toHaveLength(0);
+
+    expect(matchesKeywordTrigger('रजिस्ट्रेशन करें', flow.trigger_config)).toBe(true);
+    expect(matchesKeywordTrigger('फीस की जानकारी', flow.trigger_config)).toBe(true);
+    expect(matchesKeywordTrigger('कोच से संपर्क करें', flow.trigger_config)).toBe(true);
+    expect(
+      shouldRouteInboundToGss({ state: null, text: 'रजिस्ट्रेशन करें' }),
+    ).toBe(false);
   });
 });
