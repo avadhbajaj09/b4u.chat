@@ -536,6 +536,7 @@ export async function dispatchGurujiTravelInbound(args: {
       referral: session.referral,
       campaignRoutes,
       aiModel: settings?.aiModel,
+      geminiApiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || null,
       sarvamApiKey: process.env.SARVAM_API_KEY,
       openAiApiKey: process.env.OPENAI_API_KEY || aiCfgForReply?.apiKey || null,
     });
