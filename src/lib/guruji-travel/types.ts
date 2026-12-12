@@ -269,6 +269,7 @@ export interface TravelSessionState {
   latestRequirement?: StructuredTravelRequirement;
   welcomedAt?: string;
   clarificationAsked?: boolean;
+  chatHistory?: Array<{ role: 'user' | 'assistant'; content: string }>;
   updatedAt: string;
 }
 

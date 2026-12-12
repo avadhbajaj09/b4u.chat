@@ -1,17 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   extractTravellersFromText,
   formatRouteWithAirports,
   resolveAirport,
 } from '../airports';
+import { createInitialTravelSession } from '../ai-engine';
+import { buildDefaultServiceModuleFlags } from '../catalog';
 import {
   FOLLOWUPS_XLSX_HEADERS,
   LEADS_XLSX_HEADERS,
   buildDefaultFollowupMessage,
   buildGurujiTravelWorkbook,
 } from '../followups';
-import { extractTravelRequirementDeterministic } from '../lead-engine';
+import {
+  extractTravelRequirementDeterministic,
+  processGurujiSalesLeadTurn,
+} from '../lead-engine';
 import { parseXlsxWorkbook } from '../xlsx';
+import type { TravelWorkspaceConfig } from '../types';
 
 describe('Guruji Travel IATA airport codes, XLSX sync & follow-ups', () => {
   it('resolves Canadian, Indian & multilingual cities to IATA airport codes', () => {
@@ -119,5 +125,95 @@ describe('Guruji Travel IATA airport codes, XLSX sync & follow-ups', () => {
     expect(parsed[1].rows[0]['Follow-up ID']).toBe('fu-1');
     expect(parsed[1].rows[0]['Owner Notified']).toBe('Yes');
     expect(parsed[1].rows[0]['Follow-up Message']).toBe('Sat Sri Akal Harpreet ji! Tusi kiven ho?');
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('generates conversational AI replies across multi-turn chats and preserves captured route', async () => {
+    const ws: TravelWorkspaceConfig = {
+      accountId: 'acc-guruji-avadh',
+      brandName: 'Guruji Travel',
+      websiteUrl: 'https://www.gurujitravel.ca/',
+      ownerEmail: 'avadhbajaj02@gmail.com',
+      whatsappNumber: '+917282316090',
+      defaultCurrency: 'CAD',
+      defaultTimezone: 'America/Toronto',
+      enabled: true,
+      demoMode: false,
+      leadCaptureOnly: true,
+      phase2QuotingEnabled: false,
+      voiceRepliesEnabled: false,
+      supportedLanguages: ['en', 'hi', 'pa', 'hinglish', 'roman_pa'],
+      serviceModules: buildDefaultServiceModuleFlags(),
+      retentionDays: 365,
+      caslConsentRequired: true,
+    };
+
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    'Ji bilkul! Humne aapki Toronto (YYZ) se Amritsar (ATQ) January flight ki requirement note kar li hai. Hamari team best options check karke jaldi update karegi.',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    'Aapka baggage allowance airline ke hisaab se alag hota hai ji—hamari team Toronto (YYZ) se Amritsar (ATQ) ke quote ke saath exact baggage details bhi share kar degi.',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+
+    const turn1 = await processGurujiSalesLeadTurn({
+      workspace: ws,
+      session: createInitialTravelSession({
+        accountId: ws.accountId,
+        contactId: 'c-conv',
+        conversationId: 'conv-multi',
+      }),
+      inboundText: 'Mujhe Toronto se Amritsar ki flight chahiye January mein',
+      sarvamApiKey: '',
+      openAiApiKey: 'test-openai-key',
+    });
+
+    expect(turn1.handled).toBe(true);
+    expect(turn1.replyText).toContain('Toronto (YYZ) se Amritsar (ATQ)');
+    expect(turn1.state.chatHistory).toHaveLength(2);
+
+    const turn2 = await processGurujiSalesLeadTurn({
+      workspace: ws,
+      session: turn1.state,
+      inboundText: 'Kitna baggage allowed hoga?',
+      sarvamApiKey: '',
+      openAiApiKey: 'test-openai-key',
+    });
+
+    expect(turn2.handled).toBe(true);
+    expect(turn2.replyText).not.toBe(turn1.replyText);
+    expect(turn2.replyText).toContain('baggage');
+    expect(turn2.requirement.origin).toBe('Toronto');
+    expect(turn2.requirement.destination).toBe('Amritsar');
+    expect(turn2.state.chatHistory).toHaveLength(4);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

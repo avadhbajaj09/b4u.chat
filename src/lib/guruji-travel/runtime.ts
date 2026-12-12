@@ -526,6 +526,7 @@ export async function dispatchGurujiTravelInbound(args: {
     };
     replyText = buildVoiceManualReviewReply(session.language);
   } else {
+    const aiCfgForReply = await loadAiConfig(db, args.accountId).catch(() => null);
     const outcome = await processGurujiSalesLeadTurn({
       workspace,
       session,
@@ -535,6 +536,7 @@ export async function dispatchGurujiTravelInbound(args: {
       campaignRoutes,
       aiModel: settings?.aiModel,
       sarvamApiKey: process.env.SARVAM_API_KEY,
+      openAiApiKey: process.env.OPENAI_API_KEY || aiCfgForReply?.apiKey || null,
     });
     if (!outcome.handled) return { handled: false };
 

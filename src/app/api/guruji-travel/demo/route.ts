@@ -99,6 +99,7 @@ export async function POST(request: Request) {
     receivedVia,
     referral: body.referral ?? null,
     sarvamApiKey: process.env.SARVAM_API_KEY,
+    openAiApiKey: process.env.OPENAI_API_KEY,
   });
 
   return NextResponse.json(outcome);
