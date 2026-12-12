@@ -51,7 +51,7 @@ BEGIN
     'America/Toronto',
     TRUE,
     TRUE,
-    TRUE,
+    FALSE,
     ARRAY['en', 'hi', 'pa', 'hinglish', 'roman_pa'],
     jsonb_build_object(
       'one_way_flight', jsonb_build_object('enabled', true, 'demoEnabled', true, 'liveBookingEnabled', false),
@@ -420,5 +420,41 @@ BEGIN
     1900, 300
   );
 
-  RAISE NOTICE 'Guruji Travel workspace & active Flow (%) created strictly for account_id % (avadhbajaj02@gmail.com)', v_flow_id, v_account_id;
+  -- 6) Provision Owner Notification + Sarvam AI + Follow-up defaults for avadhbajaj02@gmail.com
+  IF EXISTS (
+    SELECT 1 FROM information_schema.tables
+    WHERE table_schema = 'public' AND table_name = 'travel_settings'
+  ) THEN
+    INSERT INTO public.travel_settings (
+      account_id,
+      owner_name,
+      owner_whatsapp_number,
+      followup_enabled,
+      stt_provider,
+      stt_model,
+      stt_fallback_provider,
+      ai_model
+    ) VALUES (
+      v_account_id,
+      'Guruji Travel Owner',
+      '919406633778',
+      TRUE,
+      'sarvam',
+      'saaras:v4',
+      'openai',
+      'sarvam-105b'
+    )
+    ON CONFLICT (account_id) DO UPDATE SET
+      owner_whatsapp_number = CASE
+        WHEN COALESCE(public.travel_settings.owner_whatsapp_number, '') = '' THEN '919406633778'
+        ELSE public.travel_settings.owner_whatsapp_number
+      END,
+      followup_enabled = TRUE,
+      stt_provider = 'sarvam',
+      stt_model = 'saaras:v4',
+      ai_model = 'sarvam-105b',
+      updated_at = NOW();
+  END IF;
+
+  RAISE NOTICE 'Guruji Travel workspace, settings & active Flow (%) created strictly for account_id % (avadhbajaj02@gmail.com)', v_flow_id, v_account_id;
 END $$;

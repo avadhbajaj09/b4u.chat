@@ -88,16 +88,21 @@ function mapSarvamLanguageToTravel(
   fallback: TravelLanguage,
 ): TravelLanguage {
   const normalized = (code || '').toLowerCase();
+  // Prefer Romanized Punjabi / Hinglish text replies for voice notes so customers
+  // receive easy-to-read English-script responses ("Tusi kiven ho...").
   if (normalized.startsWith('pa')) {
-    return /[\u0A00-\u0A7F]/u.test(transcript) ? 'pa' : 'roman_pa';
+    return 'roman_pa';
   }
   if (normalized.startsWith('hi')) {
-    return /[\u0900-\u097F]/u.test(transcript) ? 'hi' : 'hinglish';
+    return 'hinglish';
   }
   if (normalized.startsWith('en')) {
     return detectTravelLanguage(transcript, 'en');
   }
-  return detectTravelLanguage(transcript, fallback);
+  const detected = detectTravelLanguage(transcript, fallback);
+  if (detected === 'pa') return 'roman_pa';
+  if (detected === 'hi') return 'hinglish';
+  return detected;
 }
 
 async function transcribeWithSarvam(args: {

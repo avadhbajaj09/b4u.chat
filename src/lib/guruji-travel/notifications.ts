@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getCanonicalProductionOrigin } from '@/lib/whatsapp/canonical-domain';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { sendTemplateMessage, sendTextMessage } from '@/lib/whatsapp/meta-api';
+import { formatRouteWithAirports } from './airports';
 import { LANGUAGE_LABELS } from './i18n';
 import type {
   StructuredTravelRequirement,
@@ -21,10 +22,12 @@ export function formatOwnerLeadNotification(args: {
   priority: TravelLeadPriority;
   dashboardUrl?: string;
 }): string {
-  const route =
-    args.requirement.origin && args.requirement.destination
-      ? `${args.requirement.origin} → ${args.requirement.destination}`
-      : args.requirement.destination || args.requirement.origin || 'Not specified';
+  const route = formatRouteWithAirports({
+    origin: args.requirement.origin,
+    originCode: args.requirement.origin_airport_code,
+    destination: args.requirement.destination,
+    destinationCode: args.requirement.destination_airport_code,
+  });
 
   const serviceDisplay = args.requirement.service
     .replace(/_/g, ' ')

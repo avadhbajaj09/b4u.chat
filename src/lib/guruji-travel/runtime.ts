@@ -8,11 +8,13 @@ import {
 } from '@/lib/flows/meta-send';
 import { downloadMedia, getMediaUrl } from '@/lib/whatsapp/meta-api';
 import { loadAiConfig } from '@/lib/ai/config';
+import { resolveAirport } from './airports';
 import {
   DEFAULT_SERVICE_REGISTRY,
   GURUJI_TRAVEL_ACCOUNT_TARGET,
   buildDefaultServiceModuleFlags,
 } from './catalog';
+import { upsertLeadFollowupAndNotifyOwner } from './followups';
 import {
   buildVoiceManualReviewReply,
   buildLeadAcknowledgement,
@@ -585,6 +587,9 @@ export async function dispatchGurujiTravelInbound(args: {
         : redactCardNumbersForLog(effectiveText).slice(0, 1000)),
     ai_summary: requirement.customer_requirement,
     extracted_requirement: requirement,
+    origin_airport_code: requirement.origin_airport_code ?? resolveAirport(requirement.origin)?.code ?? null,
+    destination_airport_code: requirement.destination_airport_code ?? resolveAirport(requirement.destination)?.code ?? null,
+    travellers: requirement.travellers ?? null,
     lead_state:
       nextState.optedOut
         ? 'opted_out'
@@ -759,6 +764,33 @@ export async function dispatchGurujiTravelInbound(args: {
     });
   }
 
+  // Auto-save follow-up row & notify owner about the saved follow-up after every actionable chat
+  if (leadId && actionableLead) {
+    const fuRes = await upsertLeadFollowupAndNotifyOwner(db, {
+      accountId: args.accountId,
+      leadId,
+      leadCode,
+      contactId: args.contactId,
+      conversationId: args.conversationId,
+      customerName: args.customerName ?? (existingLead?.customer_name as string | null) ?? null,
+      customerPhone: args.customerPhone ?? (existingLead?.customer_phone as string | null) ?? null,
+      language: nextState.language,
+      requirement,
+      aiSummary: requirement.customer_requirement,
+      settings,
+    }).catch((err) => ({
+      ownerNotified: false,
+      error: err instanceof Error ? err.message : String(err),
+    }));
+    await recordLeadEvent(db, {
+      accountId: args.accountId,
+      leadId,
+      eventType: 'followup_saved',
+      lifecycleStage,
+      summary: `Follow-up saved (owner notified: ${fuRes.ownerNotified ? 'yes' : 'no'})${fuRes.error ? ` — ${fuRes.error}` : ''}`,
+    });
+  }
+
   // Record SLA latency telemetry
   void db.from('travel_performance_metrics').insert({
     account_id: args.accountId,
@@ -805,6 +837,7 @@ export async function getTravelDashboardSnapshot(
     audioTranscriptions,
     campaignRoutes,
     serviceRegistry,
+    followups,
     settings,
   ] = await Promise.all([
     db.from('travel_workspaces').select('*').eq('account_id', accountId).maybeSingle(),
@@ -820,6 +853,7 @@ export async function getTravelDashboardSnapshot(
     safeSelect('travel_audio_transcriptions', 'created_at', 100),
     safeSelect('travel_campaign_routes', 'updated_at', 50),
     safeSelect('travel_service_registry', 'title', 50),
+    safeSelect('travel_followups', 'updated_at', 200),
     loadTravelOwnerSettings(db, accountId),
   ]);
 
@@ -882,6 +916,7 @@ export async function getTravelDashboardSnapshot(
     workspace,
     settings,
     leads: leadRows,
+    followups,
     notifications,
     flowSubmissions,
     audioTranscriptions,

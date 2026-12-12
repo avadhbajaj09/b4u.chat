@@ -130,9 +130,12 @@ export interface StructuredTravelRequirement {
   intent: string;
   service: string;
   origin: string | null;
+  origin_airport_code?: string | null;
   destination: string | null;
+  destination_airport_code?: string | null;
   travel_period: string | null;
   travel_date: string | null;
+  travellers?: string | null;
   urgency: 'urgent' | 'hot' | 'normal' | 'general';
   customer_requirement: string;
   additional_information: string | null;
@@ -140,6 +143,28 @@ export interface StructuredTravelRequirement {
   existing_booking_reference: string | null;
   requires_owner_action: boolean;
   confidence: number;
+}
+
+export interface TravelFollowupRecord {
+  id: string;
+  account_id: string;
+  lead_id: string;
+  lead_code?: string | null;
+  contact_id?: string | null;
+  conversation_id?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  language: string;
+  route_label?: string | null;
+  followup_message: string;
+  status: 'pending' | 'sent' | 'completed' | 'cancelled' | 'failed';
+  scheduled_for: string;
+  owner_notified: boolean;
+  whatsapp_message_id?: string | null;
+  error_message?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface TravelOwnerNotificationSettings {

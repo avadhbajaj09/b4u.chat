@@ -7,6 +7,8 @@ import {
   Bell,
   Bot,
   CheckCircle2,
+  Download,
+  FileSpreadsheet,
   Globe,
   Mic,
   Pause,
@@ -17,6 +19,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -50,14 +53,36 @@ interface LeadRow {
   original_message?: string | null;
   ai_summary?: string | null;
   owner_notes?: string | null;
+  origin_airport_code?: string | null;
+  destination_airport_code?: string | null;
+  travellers?: string | null;
   extracted_requirement?: {
     origin?: string | null;
+    origin_airport_code?: string | null;
     destination?: string | null;
+    destination_airport_code?: string | null;
     travel_period?: string | null;
     travel_date?: string | null;
     customer_requirement?: string | null;
   } | null;
   updated_at?: string;
+}
+
+interface FollowupRow {
+  id: string;
+  lead_id: string;
+  lead_code?: string | null;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+  language?: string | null;
+  route_label?: string | null;
+  followup_message: string;
+  status: 'pending' | 'sent' | 'completed' | 'cancelled' | 'failed';
+  scheduled_for?: string | null;
+  owner_notified?: boolean;
+  error_message?: string | null;
+  sent_at?: string | null;
+  updated_at?: string | null;
 }
 
 interface NotificationRow {
@@ -74,6 +99,7 @@ interface DashboardApiPayload {
   workspace: TravelWorkspaceConfig | null;
   settings?: TravelOwnerNotificationSettings | null;
   leads?: LeadRow[];
+  followups?: FollowupRow[];
   notifications?: NotificationRow[];
   flowSubmissions?: Array<{ id: string; flow_name?: string; language?: string; created_at: string }>;
   audioTranscriptions?: Array<{ id: string; provider?: string; model?: string; status?: string; transcript?: string | null; detected_language?: string | null }>;
@@ -149,6 +175,9 @@ export function GurujiTravelDashboard() {
   const [enquiryFlowIdInput, setEnquiryFlowIdInput] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [creatingFlow, setCreatingFlow] = useState(false);
+  const [followupDrafts, setFollowupDrafts] = useState<Record<string, string>>({});
+  const [sendingFollowupId, setSendingFollowupId] = useState<string | null>(null);
+  const [importingXlsx, setImportingXlsx] = useState(false);
 
   const applyDashboardPayload = useCallback((json: DashboardApiPayload | null) => {
     if (!json) return;
@@ -332,6 +361,71 @@ export function GurujiTravelDashboard() {
     await loadDashboard();
   }
 
+  async function handleSaveFollowup(followupId: string, message: string) {
+    const res = await fetch('/api/guruji-travel/followups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save', followupId, message }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      toast.error(err.error || 'Could not save follow-up');
+      return;
+    }
+    toast.success('Follow-up message saved');
+    await loadDashboard();
+  }
+
+  async function handleSendFollowups(followupIds: string[], overrideMessage?: string) {
+    if (followupIds.length === 0) return;
+    setSendingFollowupId(followupIds.length === 1 ? followupIds[0] : 'bulk');
+    try {
+      const res = await fetch('/api/guruji-travel/followups', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send', followupIds, overrideMessage }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok && !json.sentCount) {
+        toast.error(json.error || 'Failed to send follow-up on WhatsApp');
+        return;
+      }
+      toast.success(
+        json.failedCount
+          ? `Sent ${json.sentCount} follow-up(s), ${json.failedCount} failed`
+          : `Sent ${json.sentCount} WhatsApp follow-up(s)!`,
+      );
+      await loadDashboard();
+    } finally {
+      setSendingFollowupId(null);
+    }
+  }
+
+  async function handleImportFollowupsXlsx(file: File | null, autoSendMarked: boolean) {
+    if (!file) return;
+    setImportingXlsx(true);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('autoSendMarked', String(autoSendMarked));
+      const res = await fetch('/api/guruji-travel/followups', {
+        method: 'POST',
+        body: form,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || 'Excel sync failed');
+        return;
+      }
+      toast.success(
+        `Synced ${json.updatedCount ?? 0} follow-up(s) from Excel${json.sentCount ? ` and sent ${json.sentCount} on WhatsApp` : ''}`,
+      );
+      await loadDashboard();
+    } finally {
+      setImportingXlsx(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
@@ -437,6 +531,15 @@ export function GurujiTravelDashboard() {
           ) : (
             <Badge variant="outline">Run migrations to enable live DB persistence</Badge>
           )}
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => {
+              window.location.assign('/api/guruji-travel/export');
+            }}
+          >
+            <Download className="mr-1.5 h-3.5 w-3.5" /> Download Excel (.xlsx)
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void loadDashboard()}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Refresh
           </Button>
@@ -554,7 +657,14 @@ export function GurujiTravelDashboard() {
                 <div className="flex flex-wrap gap-4 text-muted-foreground">
                   <span>
                     Route:{' '}
-                    {[lead.extracted_requirement?.origin, lead.extracted_requirement?.destination]
+                    {[
+                      lead.extracted_requirement?.origin
+                        ? `${lead.extracted_requirement.origin}${lead.origin_airport_code || lead.extracted_requirement?.origin_airport_code ? ` (${lead.origin_airport_code || lead.extracted_requirement?.origin_airport_code})` : ''}`
+                        : null,
+                      lead.extracted_requirement?.destination
+                        ? `${lead.extracted_requirement.destination}${lead.destination_airport_code || lead.extracted_requirement?.destination_airport_code ? ` (${lead.destination_airport_code || lead.extracted_requirement?.destination_airport_code})` : ''}`
+                        : null,
+                    ]
                       .filter(Boolean)
                       .join(' → ') || 'Not specified'}
                   </span>
@@ -565,6 +675,119 @@ export function GurujiTravelDashboard() {
                 </div>
               </div>
             ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Follow-up Sheet & One-Click WhatsApp Follow-up Sender */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-5 w-5 text-[#5E4BF4]" />
+                <CardTitle>Follow-up Sheet &amp; WhatsApp Sender (.xlsx Sync)</CardTitle>
+              </div>
+              <CardDescription>
+                Every actionable chat automatically saves a Romanized Hinglish / Roman Punjabi follow-up and alerts the owner. Edit messages here or in Excel (.xlsx), then send directly on WhatsApp.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  window.location.assign('/api/guruji-travel/export');
+                }}
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" /> Export .xlsx
+              </Button>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-medium hover:bg-accent">
+                <Upload className="h-3.5 w-3.5" />
+                {importingXlsx ? 'Syncing .xlsx…' : 'Sync Edited .xlsx'}
+                <input
+                  type="file"
+                  accept=".xlsx"
+                  className="hidden"
+                  disabled={importingXlsx}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    e.target.value = '';
+                    void handleImportFollowupsXlsx(f, true);
+                  }}
+                />
+              </label>
+              <Button
+                size="sm"
+                disabled={
+                  sendingFollowupId !== null ||
+                  (data?.followups ?? []).filter((f) => f.status === 'pending').length === 0
+                }
+                onClick={() =>
+                  void handleSendFollowups(
+                    (data?.followups ?? []).filter((f) => f.status === 'pending').map((f) => f.id),
+                  )
+                }
+              >
+                <Send className="mr-1.5 h-3.5 w-3.5" />
+                Send All Pending ({(data?.followups ?? []).filter((f) => f.status === 'pending').length})
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {(data?.followups ?? []).length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">
+              No follow-ups saved yet. Once a customer chats or sends a voice note, their follow-up entry will appear here and in Sheet 2 of your .xlsx workbook.
+            </p>
+          ) : (
+            (data?.followups ?? []).slice(0, 25).map((fu) => {
+              const draftVal = followupDrafts[fu.id] ?? fu.followup_message;
+              return (
+                <div key={fu.id} className="rounded-xl border border-border p-3 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="default">{fu.lead_code || fu.lead_id.slice(0, 8)}</Badge>
+                      <span className="font-semibold">{fu.customer_name || fu.customer_phone || 'Customer'}</span>
+                      {fu.route_label && <Badge variant="outline">{fu.route_label}</Badge>}
+                      <Badge variant={fu.status === 'sent' ? 'secondary' : fu.status === 'failed' ? 'destructive' : 'outline'}>
+                        {fu.status}
+                      </Badge>
+                      <Badge variant="outline">
+                        Owner Alert: {fu.owner_notified ? 'Sent' : 'Pending'}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={() => void handleSaveFollowup(fu.id, draftVal)}
+                      >
+                        Save Text
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-7 text-xs"
+                        disabled={sendingFollowupId !== null}
+                        onClick={() => void handleSendFollowups([fu.id], draftVal)}
+                      >
+                        <Send className="mr-1 h-3 w-3" />
+                        {sendingFollowupId === fu.id ? 'Sending…' : 'Send on WhatsApp'}
+                      </Button>
+                    </div>
+                  </div>
+                  <Input
+                    value={draftVal}
+                    onChange={(e) =>
+                      setFollowupDrafts((prev) => ({ ...prev, [fu.id]: e.target.value }))
+                    }
+                    className="text-xs"
+                  />
+                  {fu.error_message && <p className="text-red-400">{fu.error_message}</p>}
+                </div>
+              );
+            })
           )}
         </CardContent>
       </Card>

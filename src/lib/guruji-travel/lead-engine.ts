@@ -1,5 +1,10 @@
 import { SarvamAIClient } from 'sarvamai';
 import {
+  extractTravellersFromText,
+  formatRouteWithAirports,
+  resolveAirport,
+} from './airports';
+import {
   VERIFIED_GURUJI_WEBSITE_PROFILE,
 } from './catalog';
 import { parseNaturalTravelDate } from './dates';
@@ -373,13 +378,20 @@ export function extractTravelRequirementDeterministic(args: {
           ? 'normal'
           : 'general';
 
+  const originAirport = resolveAirport(finalOrigin);
+  const destAirport = resolveAirport(finalDestination);
+  const travellers = extractTravellersFromText(cleanText);
+
   const requirement: StructuredTravelRequirement = {
     intent: finalIntent,
     service: finalService,
-    origin: finalOrigin,
-    destination: finalDestination,
+    origin: originAirport?.city ?? finalOrigin,
+    origin_airport_code: originAirport?.code ?? null,
+    destination: destAirport?.city ?? finalDestination,
+    destination_airport_code: destAirport?.code ?? null,
     travel_period: travelPeriod,
     travel_date: travelDate,
+    travellers,
     urgency,
     customer_requirement: cleanText || 'General travel enquiry',
     additional_information: null,
@@ -941,10 +953,21 @@ export async function processGurujiSalesLeadTurn(args: {
   }
 
   // 8) Actionable lead captured -> save, acknowledge, notify owner immediately!
-  const routeLabel =
-    requirement.origin && requirement.destination
-      ? `${requirement.origin} → ${requirement.destination}`
-      : requirement.destination || requirement.origin || null;
+  const originAirport = resolveAirport(requirement.origin);
+  const destAirport = resolveAirport(requirement.destination);
+  if (originAirport && !requirement.origin_airport_code) {
+    requirement.origin_airport_code = originAirport.code;
+  }
+  if (destAirport && !requirement.destination_airport_code) {
+    requirement.destination_airport_code = destAirport.code;
+  }
+  const formattedRoute = formatRouteWithAirports({
+    origin: requirement.origin,
+    originCode: requirement.origin_airport_code,
+    destination: requirement.destination,
+    destinationCode: requirement.destination_airport_code,
+  });
+  const routeLabel = formattedRoute === 'Not specified' ? null : formattedRoute;
 
   const priority = classifyLeadPriority({
     text: cleanText,
