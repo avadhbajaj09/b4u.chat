@@ -494,9 +494,10 @@ export async function extractTravelRequirementWithSarvam(args: {
 }
 
 /**
- * Generates a natural, human-like WhatsApp reply using Google Gemini (`gemini-2.5-flash`)
- * as primary when `GEMINI_API_KEY` is configured, falling back to Sarvam (`sarvam-105b`)
- * and OpenAI (`gpt-4o-mini`).
+ * Generates a natural, human-like WhatsApp reply using Google Gemini
+ * (`gemini-3.5-flash-lite`, with automatic fallback to `gemini-4-hydrogen` and
+ * `gemini-3.8-flash`) as primary when `GEMINI_API_KEY` is configured, falling
+ * back to Sarvam (`sarvam-105b`) and OpenAI (`gpt-4o-mini`).
  *
  * Follows a warm, short, real-agent conversation flow:
  * 1. Short greeting ("Sat Sri Akal ji! Dasso ki seva kar sakde haan?")
@@ -568,50 +569,58 @@ export async function generateConversationalTravelReply(args: {
     .slice(-6)
     .map((m) => ({ role: m.role, content: m.content.slice(0, 500) }));
 
-  // 1) Primary: Google Gemini (gemini-2.5-flash)
+  // 1) Primary: Google Gemini (gemini-3.5-flash-lite with active model fallbacks)
   if (geminiKey) {
-    try {
-      const geminiModel = process.env.TRAVEL_GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
-      const geminiContents = [
-        ...recentHistory.map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        })),
-        { role: 'user', parts: [{ text: args.inboundText.slice(0, 1000) }] },
-      ];
+    const geminiModels = [
+      process.env.TRAVEL_GEMINI_MODEL?.trim(),
+      'gemini-3.5-flash-lite',
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+    ].filter((v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i);
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: geminiContents,
-            generationConfig: {
-              temperature: 0.4,
-              maxOutputTokens: 180,
-            },
-          }),
-          signal: AbortSignal.timeout(7000),
-        },
-      );
-      if (res.ok) {
-        const data = (await res.json()) as {
-          candidates?: Array<{
-            content?: { parts?: Array<{ text?: string }> };
-          }>;
-        };
-        const text = data.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? '')
-          .join('')
-          .trim();
-        if (text) return text;
-      } else {
-        console.warn('[guruji-travel] Gemini reply HTTP error:', res.status);
+    const geminiContents = [
+      ...recentHistory.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      })),
+      { role: 'user', parts: [{ text: args.inboundText.slice(0, 1000) }] },
+    ];
+
+    for (const geminiModel of geminiModels) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents: geminiContents,
+              generationConfig: {
+                temperature: 0.4,
+                maxOutputTokens: 180,
+              },
+            }),
+            signal: AbortSignal.timeout(7000),
+          },
+        );
+        if (res.ok) {
+          const data = (await res.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+          const text = data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text ?? '')
+            .join('')
+            .trim();
+          if (text) return text;
+        } else {
+          console.warn(`[guruji-travel] Gemini (${geminiModel}) HTTP error:`, res.status);
+        }
+      } catch (err) {
+        console.warn(`[guruji-travel] Gemini (${geminiModel}) reply failed:`, err);
       }
-    } catch (err) {
-      console.warn('[guruji-travel] Gemini conversational reply failed, trying Sarvam fallback:', err);
     }
   }
 
