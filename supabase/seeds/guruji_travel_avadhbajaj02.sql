@@ -407,7 +407,7 @@ BEGIN
     'summary_handoff',
     'send_message',
     jsonb_build_object(
-      'text', 'Thank you! Captured: From {{vars.origin}} to {{vars.destination}}, Dates: {{vars.dates}}, Travellers: {{vars.passengers}}. Your CAD quote & booking summary is ready!',
+      'text', 'Thank you! 🙏 We have received your query (From {{vars.origin}} to {{vars.destination}}, Dates: {{vars.dates}}, Travellers: {{vars.passengers}}). Our team will connect with you shortly with the best available price!',
       'next_node_key', 'done'
     ),
     1650, 100
