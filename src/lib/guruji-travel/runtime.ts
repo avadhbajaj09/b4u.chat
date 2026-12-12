@@ -301,6 +301,8 @@ export async function dispatchGurujiTravelInbound(args: {
         audioBuffer: downloaded.buffer,
         mimeType: downloaded.contentType || info.mimeType,
         sarvamApiKey: process.env.SARVAM_API_KEY,
+        deepgramApiKey: process.env.DEEPGRAM_API_KEY,
+        metaModelApiKey: process.env.MODEL_API_KEY,
         openAiApiKey: aiCfg?.apiKey,
         preferredProvider: settings?.sttProvider ?? 'sarvam',
         fallbackProvider: settings?.sttFallbackProvider ?? 'openai',

@@ -1,8 +1,12 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { SarvamAIClient } from 'sarvamai';
 import { detectTravelLanguage } from './i18n';
 import type { TravelLanguage } from './types';
 
-export type SttProviderName = 'sarvam' | 'openai' | 'whisper_local' | 'mock_fallback';
+const execFileAsync = promisify(execFile);
+
+export type SttProviderName = 'sarvam' | 'deepgram' | 'meta_muse' | 'openai' | 'whisper_local' | 'mock_fallback';
 
 export interface VoiceTranscriptionResult {
   success: boolean;
@@ -161,6 +165,183 @@ async function transcribeWithSarvam(args: {
   };
 }
 
+async function convertAudioToMonoWav24k(audioBuffer: Buffer, mimeType: string): Promise<Buffer | null> {
+  // If already RIFF/WAVE, pass through directly
+  if (
+    mimeType.includes('wav') &&
+    audioBuffer.length >= 12 &&
+    audioBuffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    audioBuffer.subarray(8, 12).toString('ascii') === 'WAVE'
+  ) {
+    return audioBuffer;
+  }
+  try {
+    const child = execFileAsync(
+      'ffmpeg',
+      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-ac', '1', '-ar', '24000', '-c:a', 'pcm_s16le', '-map_metadata', '-1', '-f', 'wav', 'pipe:1'],
+      { encoding: 'buffer', maxBuffer: 24 * 1024 * 1024, timeout: 10_000 },
+    );
+    child.child.stdin?.end(audioBuffer);
+    const { stdout } = await child;
+    return Buffer.isBuffer(stdout) && stdout.length > 44 ? stdout : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Meta Muse Voice Transcribe (`POST https://api.meta.ai/v1/asr/transcribe`, model `muse-voice-transcribe-1.0`).
+ * Converts WhatsApp OGG/Opus audio to 24 kHz mono 16-bit PCM WAV when ffmpeg is available.
+ */
+async function transcribeWithMetaMuse(args: {
+  audioBuffer: Buffer;
+  mimeType: string;
+  apiKey: string;
+  model: string;
+  languageHint: TravelLanguage;
+}): Promise<VoiceTranscriptionResult> {
+  const startedAt = Date.now();
+  const museModel = args.model && args.model.startsWith('muse-') ? args.model : 'muse-voice-transcribe-1.0';
+
+  const wavBuffer = await convertAudioToMonoWav24k(args.audioBuffer, args.mimeType);
+  if (!wavBuffer) {
+    return {
+      success: false,
+      transcript: '',
+      language: args.languageHint,
+      provider: 'meta_muse',
+      model: museModel,
+      latencyMs: Date.now() - startedAt,
+      attempts: 1,
+      requiresManualReview: true,
+      error: 'Meta Muse requires mono 16-bit PCM WAV (ffmpeg unavailable to convert WhatsApp OGG audio).',
+    };
+  }
+
+  const requestPayload = {
+    mode: 'PUSH_TO_TALK',
+    model: museModel,
+    audioEncoding: 'WAV',
+    languageBias: ['English', 'Hindi'],
+    keywords: [
+      'Guruji Travel',
+      'Toronto',
+      'Vancouver',
+      'Amritsar',
+      'New Delhi',
+      'Super Visa',
+      'visitor visa',
+      'e-Visa',
+      'OCI',
+    ],
+  };
+
+  const form = new FormData();
+  form.append('request', new Blob([JSON.stringify(requestPayload)], { type: 'application/json' }));
+  form.append('audio', new Blob([Uint8Array.from(wavBuffer)], { type: 'audio/wav' }), 'voice-note.wav');
+
+  const res = await fetch('https://api.meta.ai/v1/asr/transcribe', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${args.apiKey}`,
+      Accept: 'application/json',
+    },
+    body: form,
+    signal: AbortSignal.timeout(18_000),
+  });
+
+  if (!res.ok) {
+    return {
+      success: false,
+      transcript: '',
+      language: args.languageHint,
+      provider: 'meta_muse',
+      model: museModel,
+      latencyMs: Date.now() - startedAt,
+      attempts: 1,
+      requiresManualReview: true,
+      error: `Meta Muse HTTP ${res.status}`,
+    };
+  }
+
+  const data = (await res.json()) as { transcript?: string };
+  const transcript = data.transcript?.trim() ?? '';
+  const detectedLang = mapSarvamLanguageToTravel(null, transcript, args.languageHint);
+
+  return {
+    success: transcript.length > 0,
+    transcript,
+    language: detectedLang,
+    provider: 'meta_muse',
+    model: museModel,
+    latencyMs: Date.now() - startedAt,
+    attempts: 1,
+    ...(transcript.length === 0 ? { error: 'Meta Muse returned an empty transcript' } : {}),
+  };
+}
+
+async function transcribeWithDeepgram(args: {
+  audioBuffer: Buffer;
+  mimeType: string;
+  apiKey: string;
+  model: string;
+  languageHint: TravelLanguage;
+}): Promise<VoiceTranscriptionResult> {
+  const startedAt = Date.now();
+  const dgModel = args.model && args.model.startsWith('nova') ? args.model : 'nova-2';
+  const url = `https://api.deepgram.com/v1/listen?model=${encodeURIComponent(dgModel)}&detect_language=true&smart_format=true`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Token ${args.apiKey}`,
+      'Content-Type': args.mimeType || 'audio/ogg',
+    },
+    body: new Uint8Array(args.audioBuffer),
+    signal: AbortSignal.timeout(18_000),
+  });
+
+  if (!res.ok) {
+    return {
+      success: false,
+      transcript: '',
+      language: args.languageHint,
+      provider: 'deepgram',
+      model: dgModel,
+      latencyMs: Date.now() - startedAt,
+      attempts: 1,
+      requiresManualReview: true,
+      error: `Deepgram HTTP ${res.status}`,
+    };
+  }
+
+  const data = (await res.json()) as {
+    results?: {
+      channels?: Array<{
+        detected_language?: string;
+        alternatives?: Array<{ transcript?: string }>;
+      }>;
+    };
+  };
+
+  const channel = data.results?.channels?.[0];
+  const transcript = channel?.alternatives?.[0]?.transcript?.trim() ?? '';
+  const detectedCode = channel?.detected_language ?? null;
+  const detectedLang = mapSarvamLanguageToTravel(detectedCode, transcript, args.languageHint);
+
+  return {
+    success: transcript.length > 0,
+    transcript,
+    language: detectedLang,
+    detectedLanguageCode: detectedCode,
+    provider: 'deepgram',
+    model: dgModel,
+    latencyMs: Date.now() - startedAt,
+    attempts: 1,
+    ...(transcript.length === 0 ? { error: 'Deepgram returned an empty transcript' } : {}),
+  };
+}
+
 async function transcribeWithOpenAi(args: {
   audioBuffer: Buffer;
   filename: string;
@@ -286,9 +467,11 @@ export async function transcribeWhatsAppVoiceNote(args: {
   audioBuffer: Buffer;
   mimeType?: string;
   sarvamApiKey?: string | null;
+  deepgramApiKey?: string | null;
+  metaModelApiKey?: string | null;
   openAiApiKey?: string | null;
   preferredProvider?: SttProviderName;
-  fallbackProvider?: 'openai' | 'sarvam' | 'none';
+  fallbackProvider?: 'deepgram' | 'meta_muse' | 'openai' | 'sarvam' | 'none';
   sttModel?: string;
   languageHint?: TravelLanguage;
   maxRetries?: number;
@@ -329,18 +512,71 @@ export async function transcribeWhatsAppVoiceNote(args: {
   }
 
   const sarvamKey = args.sarvamApiKey?.trim() || process.env.SARVAM_API_KEY?.trim() || '';
+  const deepgramKey = args.deepgramApiKey?.trim() || process.env.DEEPGRAM_API_KEY?.trim() || '';
+  const metaModelKey = args.metaModelApiKey?.trim() || process.env.MODEL_API_KEY?.trim() || '';
   const openAiKey = args.openAiApiKey?.trim() || process.env.OPENAI_API_KEY?.trim() || '';
-  const preferred =
+  const envPreferred = process.env.TRAVEL_STT_PROVIDER?.trim() as SttProviderName | undefined;
+  const preferred: SttProviderName =
+    envPreferred ||
     args.preferredProvider ||
-    ((process.env.TRAVEL_STT_PROVIDER?.trim() as SttProviderName | undefined) ?? 'sarvam');
+    (deepgramKey && !sarvamKey ? 'deepgram' : metaModelKey && !sarvamKey ? 'meta_muse' : 'sarvam');
   const fallback =
+    (process.env.TRAVEL_STT_FALLBACK_PROVIDER?.trim() as 'deepgram' | 'meta_muse' | 'openai' | 'sarvam' | 'none' | undefined) ||
     args.fallbackProvider ||
-    ((process.env.TRAVEL_STT_FALLBACK_PROVIDER?.trim() as 'openai' | 'sarvam' | 'none' | undefined) ?? 'openai');
-  const sttModel = args.sttModel || process.env.TRAVEL_STT_MODEL?.trim() || 'saaras:v4';
+    (deepgramKey && preferred !== 'deepgram' ? 'deepgram' : metaModelKey && preferred !== 'meta_muse' ? 'meta_muse' : 'openai');
+  const sttModel =
+    args.sttModel ||
+    process.env.TRAVEL_STT_MODEL?.trim() ||
+    process.env.ASR_MODEL?.trim() ||
+    (preferred === 'deepgram' ? 'nova-2' : preferred === 'meta_muse' ? 'muse-voice-transcribe-1.0' : 'saaras:v4');
   const maxRetries = Math.max(1, Math.min(3, args.maxRetries ?? 2));
   const filename = `voice-note.${assetCheck.extension}`;
 
   const tryProvider = async (provider: SttProviderName): Promise<VoiceTranscriptionResult> => {
+    if (provider === 'meta_muse') {
+      if (!metaModelKey) {
+        return {
+          success: false,
+          transcript: '',
+          language: languageHint,
+          provider: 'meta_muse',
+          model: 'muse-voice-transcribe-1.0',
+          latencyMs: Date.now() - startedAt,
+          attempts: 0,
+          requiresManualReview: true,
+          error: 'MODEL_API_KEY is not configured',
+        };
+      }
+      return transcribeWithMetaMuse({
+        audioBuffer: args.audioBuffer,
+        mimeType: assetCheck.normalizedMime,
+        apiKey: metaModelKey,
+        model: sttModel,
+        languageHint,
+      });
+    }
+    if (provider === 'deepgram') {
+      if (!deepgramKey) {
+        return {
+          success: false,
+          transcript: '',
+          language: languageHint,
+          provider: 'deepgram',
+          model: 'nova-2',
+          latencyMs: Date.now() - startedAt,
+          attempts: 0,
+          requiresManualReview: true,
+          error: 'DEEPGRAM_API_KEY is not configured',
+        };
+      }
+      return transcribeWithDeepgram({
+        audioBuffer: args.audioBuffer,
+        mimeType: assetCheck.normalizedMime,
+        apiKey: deepgramKey,
+        model: sttModel,
+        languageHint,
+      });
+    }
     if (provider === 'sarvam') {
       if (!sarvamKey) {
         return {

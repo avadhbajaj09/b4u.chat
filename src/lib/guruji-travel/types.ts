@@ -177,9 +177,9 @@ export interface TravelOwnerNotificationSettings {
   batchNotifications: boolean;
   followupEnabled: boolean;
   followupDelayMinutes: number;
-  sttProvider: 'sarvam' | 'openai' | 'whisper_local';
+  sttProvider: 'sarvam' | 'deepgram' | 'meta_muse' | 'openai' | 'whisper_local';
   sttModel: string;
-  sttFallbackProvider: 'openai' | 'sarvam' | 'none';
+  sttFallbackProvider: 'deepgram' | 'meta_muse' | 'openai' | 'sarvam' | 'none';
   aiModel: string;
   privacyNoticeEnabled: boolean;
   maxAudioRetentionHours: number;
