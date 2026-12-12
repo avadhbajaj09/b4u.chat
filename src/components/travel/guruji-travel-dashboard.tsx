@@ -178,6 +178,8 @@ export function GurujiTravelDashboard() {
   const [followupDrafts, setFollowupDrafts] = useState<Record<string, string>>({});
   const [sendingFollowupId, setSendingFollowupId] = useState<string | null>(null);
   const [importingXlsx, setImportingXlsx] = useState(false);
+  const [liveSheetUrl, setLiveSheetUrl] = useState<string | null>(null);
+  const [syncingGoogleSheet, setSyncingGoogleSheet] = useState(false);
 
   const applyDashboardPayload = useCallback((json: DashboardApiPayload | null) => {
     if (!json) return;
@@ -214,10 +216,40 @@ export function GurujiTravelDashboard() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    fetch('/api/guruji-travel/sheets-sync', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { spreadsheetUrl?: string | null } | null) => {
+        if (active && json?.spreadsheetUrl) setLiveSheetUrl(json.spreadsheetUrl);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [applyDashboardPayload]);
+
+  async function handleSyncLiveGoogleSheet() {
+    setSyncingGoogleSheet(true);
+    try {
+      const res = await fetch('/api/guruji-travel/sheets-sync', { method: 'POST' });
+      const json = (await res.json().catch(() => ({}))) as {
+        synced?: boolean;
+        spreadsheetUrl?: string;
+        leadsCount?: number;
+        followupsCount?: number;
+        error?: string;
+      };
+      if (!res.ok || !json.synced) {
+        toast.error(json.error || 'Connect Google in Integrations first to sync live Google Sheet.');
+        return;
+      }
+      if (json.spreadsheetUrl) setLiveSheetUrl(json.spreadsheetUrl);
+      toast.success(
+        `Synced ${json.leadsCount ?? 0} lead(s) & ${json.followupsCount ?? 0} follow-up(s) to live Google Sheet!`,
+      );
+    } finally {
+      setSyncingGoogleSheet(false);
+    }
+  }
 
   async function toggleWorkspaceFlag(patch: {
     demoMode?: boolean;
@@ -533,6 +565,26 @@ export function GurujiTravelDashboard() {
           )}
           <Button
             variant="default"
+            size="sm"
+            disabled={syncingGoogleSheet}
+            onClick={() => void handleSyncLiveGoogleSheet()}
+          >
+            <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+            {syncingGoogleSheet ? 'Syncing Sheet…' : 'Sync Live Google Sheet'}
+          </Button>
+          {liveSheetUrl && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                window.open(liveSheetUrl, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              <Globe className="mr-1.5 h-3.5 w-3.5" /> Open Live Sheet
+            </Button>
+          )}
+          <Button
+            variant="outline"
             size="sm"
             onClick={() => {
               window.location.assign('/api/guruji-travel/export');

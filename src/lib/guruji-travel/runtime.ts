@@ -15,6 +15,7 @@ import {
   buildDefaultServiceModuleFlags,
 } from './catalog';
 import { upsertLeadFollowupAndNotifyOwner } from './followups';
+import { syncGurujiChatTurnToGoogleSheet } from './google-sheets-sync';
 import {
   buildVoiceManualReviewReply,
   buildLeadAcknowledgement,
@@ -769,6 +770,7 @@ export async function dispatchGurujiTravelInbound(args: {
   }
 
   // Auto-save follow-up row & notify owner about the saved follow-up after every actionable chat
+  let savedFollowupId: string | undefined;
   if (leadId && actionableLead) {
     const fuRes = await upsertLeadFollowupAndNotifyOwner(db, {
       accountId: args.accountId,
@@ -783,15 +785,36 @@ export async function dispatchGurujiTravelInbound(args: {
       aiSummary: requirement.customer_requirement,
       settings,
     }).catch((err) => ({
+      followupId: undefined as string | undefined,
       ownerNotified: false,
       error: err instanceof Error ? err.message : String(err),
     }));
+    savedFollowupId = fuRes.followupId;
     await recordLeadEvent(db, {
       accountId: args.accountId,
       leadId,
       eventType: 'followup_saved',
       lifecycleStage,
       summary: `Follow-up saved (owner notified: ${fuRes.ownerNotified ? 'yes' : 'no'})${fuRes.error ? ` — ${fuRes.error}` : ''}`,
+    });
+  }
+
+  // Live Google Sheets auto-sync (Leads Summary + Follow-ups + verbatim Chat Log)
+  if (leadId) {
+    await syncGurujiChatTurnToGoogleSheet(db, {
+      accountId: args.accountId,
+      leadCode,
+      leadPayload: {
+        ...leadPayload,
+        id: leadId,
+        created_at: existingLead?.created_at ?? new Date().toISOString(),
+      },
+      followupId: savedFollowupId,
+      customerMessage: redactCardNumbersForLog(effectiveText).slice(0, 1500),
+      aiReply: replyText ?? '',
+      receivedVia,
+      language: nextState.language,
+      requirement,
     });
   }
 
