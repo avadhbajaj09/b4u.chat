@@ -37,6 +37,7 @@ BEGIN
     enabled,
     demo_mode,
     voice_replies_enabled,
+    phase2_quoting_enabled,
     supported_languages,
     service_modules,
     retention_days,
@@ -50,7 +51,8 @@ BEGIN
     'CAD',
     'America/Toronto',
     TRUE,
-    TRUE,
+    FALSE,
+    FALSE,
     FALSE,
     ARRAY['en', 'hi', 'pa', 'hinglish', 'roman_pa'],
     jsonb_build_object(
@@ -88,6 +90,9 @@ BEGIN
   )
   ON CONFLICT (account_id) DO UPDATE SET
     enabled = TRUE,
+    demo_mode = FALSE,
+    voice_replies_enabled = FALSE,
+    phase2_quoting_enabled = FALSE,
     owner_email = 'avadhbajaj02@gmail.com',
     whatsapp_number = '+917282316090',
     updated_at = NOW();
