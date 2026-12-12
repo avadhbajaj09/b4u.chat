@@ -118,6 +118,10 @@ async function transcribeWithSarvam(args: {
   languageHint: TravelLanguage;
 }): Promise<VoiceTranscriptionResult> {
   const startedAt = Date.now();
+  const sarvamModel =
+    args.model && (args.model.startsWith('saaras:') || args.model.startsWith('saarika:'))
+      ? args.model
+      : 'saaras:v4';
   const client = new SarvamAIClient({ apiSubscriptionKey: args.apiKey });
 
   const response = await client.speechToText.transcribe(
@@ -127,7 +131,7 @@ async function transcribeWithSarvam(args: {
         filename: args.filename,
         contentType: args.mimeType,
       },
-      model: (args.model || 'saaras:v4') as 'saaras:v4',
+      model: sarvamModel as 'saaras:v4',
       mode: 'codemix',
       language_code: 'unknown',
       keyterms: [
@@ -158,7 +162,7 @@ async function transcribeWithSarvam(args: {
     language: detectedLang,
     detectedLanguageCode: response.language_code ?? null,
     provider: 'sarvam',
-    model: args.model || 'saaras:v4',
+    model: sarvamModel,
     latencyMs: Date.now() - startedAt,
     attempts: 1,
     ...(transcript.length === 0 ? { error: 'Sarvam returned an empty transcript' } : {}),
@@ -359,9 +363,7 @@ async function transcribeWithOpenAi(args: {
     const blob = new Blob([bytes], { type: args.mimeType });
     form.append('file', blob, args.filename);
     form.append('model', model);
-    if (args.languageHint === 'hi' || args.languageHint === 'pa' || args.languageHint === 'en') {
-      form.append('language', args.languageHint);
-    }
+    // Do NOT force `language=en` on a fresh session — let Whisper auto-detect EN/HI/PA/Hinglish.
 
     const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
       method: 'POST',
@@ -630,32 +632,44 @@ export async function transcribeWhatsAppVoiceNote(args: {
     });
   };
 
+  // Build full automatic fallback chain across all configured providers so voice notes
+  // succeed whenever ANY configured STT key (Sarvam, Deepgram, OpenAI, Meta Muse) works.
+  const providerChain: SttProviderName[] = [];
+  const pushUnique = (p: SttProviderName) => {
+    if (!providerChain.includes(p)) providerChain.push(p);
+  };
+  pushUnique(preferred);
+  if (fallback !== 'none') pushUnique(fallback);
+  if (deepgramKey) pushUnique('deepgram');
+  if (sarvamKey) pushUnique('sarvam');
+  if (openAiKey) pushUnique('openai');
+  if (metaModelKey) pushUnique('meta_muse');
+
   let totalAttempts = 0;
-  let lastError = 'Voice transcription failed';
+  const errors: string[] = [];
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    totalAttempts += 1;
-    try {
-      const res = await tryProvider(preferred);
-      if (res.success && res.transcript) {
-        return { ...res, attempts: totalAttempts };
+  for (let i = 0; i < providerChain.length; i++) {
+    const provider = providerChain[i];
+    const attemptsForProvider = i === 0 ? maxRetries : 1;
+    for (let attempt = 1; attempt <= attemptsForProvider; attempt++) {
+      totalAttempts += 1;
+      try {
+        const res = await tryProvider(provider);
+        if (res.success && res.transcript) {
+          return { ...res, attempts: totalAttempts };
+        }
+        const errText = res.error || 'Empty transcript';
+        errors.push(`${provider}: ${errText}`);
+        console.warn(`[guruji-travel] STT ${provider} attempt ${attempt} failed:`, errText);
+        // Do not retry non-transient errors (missing key / missing ffmpeg)
+        if (errText.includes('not configured') || errText.includes('ffmpeg unavailable')) {
+          break;
+        }
+      } catch (err) {
+        const errText = err instanceof Error ? err.message : String(err);
+        errors.push(`${provider}: ${errText}`);
+        console.warn(`[guruji-travel] STT ${provider} attempt ${attempt} threw:`, errText);
       }
-      lastError = res.error || 'Empty transcript';
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : 'STT provider error';
-    }
-  }
-
-  if (fallback !== 'none' && fallback !== preferred) {
-    totalAttempts += 1;
-    try {
-      const fbRes = await tryProvider(fallback);
-      if (fbRes.success && fbRes.transcript) {
-        return { ...fbRes, attempts: totalAttempts };
-      }
-      lastError = `${lastError}; fallback(${fallback}): ${fbRes.error || 'empty'}`;
-    } catch (err) {
-      lastError = `${lastError}; fallback(${fallback}): ${err instanceof Error ? err.message : String(err)}`;
     }
   }
 
@@ -668,7 +682,7 @@ export async function transcribeWhatsAppVoiceNote(args: {
     latencyMs: Date.now() - startedAt,
     attempts: totalAttempts,
     requiresManualReview: true,
-    error: lastError,
+    error: errors.join(' | ') || 'Voice transcription failed',
   };
 }
 
