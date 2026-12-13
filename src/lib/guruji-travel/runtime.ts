@@ -802,7 +802,7 @@ export async function dispatchGurujiTravelInbound(args: {
 
   // Live Google Sheets auto-sync (Leads Summary + Follow-ups + verbatim Chat Log)
   if (leadId) {
-    await syncGurujiChatTurnToGoogleSheet(db, {
+    const sheetSyncRes = await syncGurujiChatTurnToGoogleSheet(db, {
       accountId: args.accountId,
       leadCode,
       leadPayload: {
@@ -817,6 +817,15 @@ export async function dispatchGurujiTravelInbound(args: {
       language: nextState.language,
       requirement,
     });
+    if (!sheetSyncRes.synced && sheetSyncRes.error) {
+      await logTravelIncident(db, {
+        accountId: args.accountId,
+        severity: 'warning',
+        category: 'google_sheets_sync',
+        summary: `Live Google Sheet sync skipped: ${sheetSyncRes.error}`,
+        details: { leadCode, conversationId: args.conversationId },
+      });
+    }
   }
 
   // Record SLA latency telemetry

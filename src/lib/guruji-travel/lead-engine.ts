@@ -83,10 +83,30 @@ const KNOWN_LOCATIONS: ReadonlyArray<{ pattern: RegExp; canonical: string }> = [
   { pattern: /\b(ahmedabad|amd)\b/i, canonical: 'Ahmedabad' },
   { pattern: /\b(india|bharat|hindustan)\b|भारत|ਭਾਰਤ/iu, canonical: 'India' },
   { pattern: /\b(dubai|dxb)\b|दुबई|ਦੁਬਈ/iu, canonical: 'Dubai' },
-  { pattern: /\b(london|lhr|uk)\b/i, canonical: 'London' },
-  { pattern: /\b(new york|jfk|usa|america)\b/i, canonical: 'New York' },
+  { pattern: /\b(london|lhr)\b/i, canonical: 'London' },
+  { pattern: /\b(uk|united kingdom|england|britain)\b/i, canonical: 'UK' },
+  { pattern: /\b(new york|jfk)\b/i, canonical: 'New York' },
+  { pattern: /\b(usa|united states|america|us visa)\b/i, canonical: 'USA' },
   { pattern: /\b(cancun|cun)\b/i, canonical: 'Cancun' },
   { pattern: /\b(punta cana|puj)\b/i, canonical: 'Punta Cana' },
+  { pattern: /\b(switzerland|swiss|zurich|zrh|geneva|gva)\b/i, canonical: 'Switzerland' },
+  { pattern: /\b(schengen|europe)\b/i, canonical: 'Europe (Schengen)' },
+  { pattern: /\b(france|paris|cdg)\b/i, canonical: 'France' },
+  { pattern: /\b(italy|rome|milan)\b/i, canonical: 'Italy' },
+  { pattern: /\b(germany|frankfurt|fra|munich)\b/i, canonical: 'Germany' },
+  { pattern: /\b(spain|madrid|barcelona)\b/i, canonical: 'Spain' },
+  { pattern: /\b(netherlands|amsterdam|ams)\b/i, canonical: 'Netherlands' },
+  { pattern: /\b(australia|sydney|melbourne)\b/i, canonical: 'Australia' },
+  { pattern: /\b(new zealand|auckland)\b/i, canonical: 'New Zealand' },
+  { pattern: /\b(singapore|sin)\b/i, canonical: 'Singapore' },
+  { pattern: /\b(thailand|bangkok|phuket)\b/i, canonical: 'Thailand' },
+  { pattern: /\b(bali|indonesia)\b/i, canonical: 'Bali' },
+  { pattern: /\b(malaysia|kuala lumpur)\b/i, canonical: 'Malaysia' },
+  { pattern: /\b(japan|tokyo)\b/i, canonical: 'Japan' },
+  { pattern: /\b(maldives)\b/i, canonical: 'Maldives' },
+  { pattern: /\b(turkey|istanbul)\b/i, canonical: 'Turkey' },
+  { pattern: /\b(vietnam|mauritius|sri lanka|nepal|mexico)\b/i, canonical: 'International' },
+  { pattern: /\b(goa|jaipur|bengaluru|bangalore|hyderabad|kolkata|chennai|pune|kochi)\b/i, canonical: 'India' },
 ];
 
 const MONTH_OR_PERIOD_PATTERN =
@@ -545,17 +565,17 @@ export async function generateConversationalTravelReply(args: {
       ? `Captured travellers: ${args.requirement.travellers}`
       : 'Captured travellers: missing',
     args.isGreeting
-      ? 'Stage: FIRST GREETING — greet warmly in 1 short sentence and ask how you can help / which travel service they are looking for.'
+      ? 'Stage: FIRST GREETING — greet warmly in 1 very short sentence and ask openly how you can help or which service they need (flights, visa, hotel, or holiday package). NEVER assume they want a flight or ask "kahan jana hai" yet.'
       : args.isComplete || missing.length === 0
-        ? 'Stage: COMPLETE — warmly confirm all captured details (including IATA airport codes if present) and tell them our Guruji Travel team will connect shortly with the best available price.'
-        : `Stage: GATHERING DETAILS — missing: ${missing.join(', ')}. Ask ONLY for the next 1-2 missing items naturally (e.g., if origin and dates are missing, ask where they are flying from and when; if only travellers is missing, ask how many people are travelling).`,
+        ? 'Stage: COMPLETE — warmly confirm all captured details (destination/route with IATA codes if flight, dates, travellers/applicants) in 1 short sentence and tell them our Guruji Travel team will connect shortly with the best available price/options.'
+        : `Stage: GATHERING DETAILS — missing: ${missing.join(', ')}. Ask ONLY for the next 1-2 missing items naturally in 1 crisp sentence (for flights: origin + dates, then travellers; for visa: country + planned month, then number of applicants; never ask unrelated questions).`,
   ];
 
   const systemPrompt = [
     'You are a real human travel advisor at Guruji Travel (Canada) chatting on WhatsApp.',
     languageStyleInstruction,
     'Rules:',
-    '1. Keep replies VERY SHORT and natural — 1 to 2 crisp sentences max, plain text, no bullet lists, no robotic headers.',
+    '1. Keep replies VERY SHORT and natural — 1 crisp sentence (max ~20 words), plain text, no bullet lists, no robotic headers.',
     '2. Sound like a friendly real person, never a bot. Never repeat an earlier reply word-for-word.',
     '3. NEVER invent prices, airfares, discounts, seat availability, or exact dates.',
     '4. Never ask for budget or all details at once. Follow the Stage instruction below.',
@@ -696,6 +716,10 @@ function getMissingTravelDetails(req: StructuredTravelRequirement): string[] {
     if (!req.destination) missing.push('destination city');
     if (!req.travel_period && !req.travel_date) missing.push('travel dates / month');
     if (!req.travellers) missing.push('number of travellers');
+  } else if (req.service === 'visa_assistance') {
+    if (!req.destination) missing.push('target country for visa');
+    if (!req.travel_period && !req.travel_date) missing.push('planned travel month / dates');
+    if (!req.travellers) missing.push('number of applicants');
   } else if (req.service === 'hotel_enquiry') {
     if (!req.destination) missing.push('city / destination');
     if (!req.travel_period && !req.travel_date) missing.push('check-in dates');
@@ -1130,8 +1154,12 @@ export async function processGurujiSalesLeadTurn(args: {
     state.slots.bookingReference = requirement.existing_booking_reference;
   }
 
-  // 6) Non-actionable greeting for brand-new customer
-  if (!actionable && !state.welcomedAt && !state.latestRequirement) {
+  // 6) Non-actionable greeting (brand-new customer OR fresh bare greeting like "Hey" / "Sat Sri Akal")
+  if (
+    !actionable &&
+    ((!state.welcomedAt && !state.latestRequirement) ||
+      (isBareGreeting && args.useAiFallback !== false))
+  ) {
     state.welcomedAt = new Date().toISOString();
     state.lifecycleStage = 'NEW_CONVERSATION';
     state.priority = 'GENERAL';
