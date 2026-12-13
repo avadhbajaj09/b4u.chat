@@ -3,12 +3,14 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { supabaseAdmin } from '@/lib/flows/admin-client';
 import {
   GURUJI_SHEET_TABS,
+  resolveConfiguredGurujiSheetIds,
+  sheetUrl,
   syncAllGurujiDataToGoogleSheet,
 } from '@/lib/guruji-travel/google-sheets-sync';
 
 /**
  * GET /api/guruji-travel/sheets-sync
- * Returns whether Google is connected and the live Guruji Travel Google Sheet URL if provisioned.
+ * Returns whether Google is connected and the live Guruji Travel Google Sheet URL(s).
  */
 export async function GET() {
   let ctx: Awaited<ReturnType<typeof requireRole>>;
@@ -35,19 +37,34 @@ export async function GET() {
       .maybeSingle(),
   ]);
 
-  const sheetId = process.env.GURUJI_GOOGLE_SHEET_ID?.trim() || (cfg?.google_sheet_id as string | undefined) || null;
+  const configured = resolveConfiguredGurujiSheetIds();
+  const leadsId = configured.leadsId || (cfg?.google_sheet_id as string | undefined) || null;
+  const followupsId = configured.followupsId || leadsId;
+  const chatLogId = configured.chatLogId || leadsId;
+
   return NextResponse.json({
     connected: Boolean(conn),
-    spreadsheetId: sheetId,
-    spreadsheetUrl: sheetId
-      ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit`
+    spreadsheetId: leadsId,
+    spreadsheetUrl: leadsId ? sheetUrl(leadsId) : null,
+    sheets: leadsId
+      ? {
+          leads: { spreadsheetId: leadsId, spreadsheetUrl: sheetUrl(leadsId) },
+          followups: {
+            spreadsheetId: followupsId ?? leadsId,
+            spreadsheetUrl: sheetUrl(followupsId ?? leadsId),
+          },
+          chatLog: {
+            spreadsheetId: chatLogId ?? leadsId,
+            spreadsheetUrl: sheetUrl(chatLogId ?? leadsId),
+          },
+        }
       : null,
   });
 }
 
 /**
  * POST /api/guruji-travel/sheets-sync
- * Creates (if needed) and syncs all Guruji Travel leads & follow-ups into the live Google Sheet.
+ * Syncs all Guruji Travel leads & follow-ups into the live Google Sheet(s).
  */
 export async function POST() {
   let ctx: Awaited<ReturnType<typeof requireRole>>;

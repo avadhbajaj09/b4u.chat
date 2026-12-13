@@ -25,6 +25,12 @@ export const GURUJI_SHEET_TABS = {
   chatLog: 'Chat Log',
 } as const;
 
+export const DEFAULT_GURUJI_SHEET_IDS = {
+  leads: '1BNxJNQClFuqCAGu-Q8E1HprPvGLTcYkgcWf7xuxybM4',
+  followups: '16LLY5l4PG3N0-i-uBfVEiOZZyCicYFRsnZGMD8IAGXQ',
+  chatLog: '19gvVViEkvyauGtFNks5dq_k4sEJcqw3cMEYhIQRRuHE',
+} as const;
+
 export const GURUJI_CHAT_LOG_HEADERS = [
   'Timestamp',
   'Lead ID',
@@ -37,8 +43,52 @@ export const GURUJI_CHAT_LOG_HEADERS = [
   'Route',
 ] as const;
 
-function sheetUrl(spreadsheetId: string): string {
+export interface GurujiSheetTarget {
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  tabName: string;
+}
+
+export interface GurujiSheetsBundle {
+  connected: boolean;
+  token?: string;
+  leads?: GurujiSheetTarget;
+  followups?: GurujiSheetTarget;
+  chatLog?: GurujiSheetTarget;
+  /** Backwards-compatible primary spreadsheet ID & URL (Leads Summary) */
+  spreadsheetId?: string;
+  spreadsheetUrl?: string;
+  error?: string;
+}
+
+export function sheetUrl(spreadsheetId: string): string {
   return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(spreadsheetId)}/edit`;
+}
+
+export function resolveConfiguredGurujiSheetIds(): {
+  leadsId: string | null;
+  followupsId: string | null;
+  chatLogId: string | null;
+} {
+  const singleEnvId = process.env.GURUJI_GOOGLE_SHEET_ID?.trim() || null;
+  const leadsEnv = process.env.GURUJI_LEADS_SHEET_ID?.trim() || null;
+  const followupsEnv = process.env.GURUJI_FOLLOWUPS_SHEET_ID?.trim() || null;
+  const chatLogEnv = process.env.GURUJI_CHATLOG_SHEET_ID?.trim() || null;
+
+  // If user configured a single combined sheet via GURUJI_GOOGLE_SHEET_ID (and no per-sheet overrides)
+  if (singleEnvId && !leadsEnv && !followupsEnv && !chatLogEnv) {
+    return {
+      leadsId: singleEnvId,
+      followupsId: singleEnvId,
+      chatLogId: singleEnvId,
+    };
+  }
+
+  return {
+    leadsId: leadsEnv || singleEnvId || DEFAULT_GURUJI_SHEET_IDS.leads,
+    followupsId: followupsEnv || singleEnvId || DEFAULT_GURUJI_SHEET_IDS.followups,
+    chatLogId: chatLogEnv || singleEnvId || DEFAULT_GURUJI_SHEET_IDS.chatLog,
+  };
 }
 
 function formatLeadRowValues(lead: Record<string, unknown>): string[] {
@@ -117,70 +167,69 @@ function formatFollowupRowValues(rec: Record<string, unknown>): string[] {
   ];
 }
 
-async function ensureTabsAndHeaders(
-  token: string,
-  spreadsheetId: string,
-): Promise<void> {
+/**
+ * Ensures the target tab and header row exist in a spreadsheet.
+ * When `dedicatedSheet` is true (a spreadsheet dedicated solely to one table,
+ * e.g. imported from a CSV), reuses the existing first tab if `preferredTab`
+ * doesn't exist so data stays in the user's primary tab instead of creating a duplicate.
+ */
+async function ensureTabAndHeaders(args: {
+  token: string;
+  spreadsheetId: string;
+  preferredTab: string;
+  headers: readonly string[];
+  dedicatedSheet: boolean;
+}): Promise<string> {
   const meta = await googleApi<{
     sheets?: Array<{ properties?: { title?: string } }>;
   }>(
-    token,
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    args.token,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(args.spreadsheetId)}?fields=sheets.properties.title`,
   );
 
-  const existingTabs = new Set(
-    (meta.sheets ?? []).map((s) => s.properties?.title).filter(Boolean) as string[],
-  );
+  const existingTitles = (meta.sheets ?? [])
+    .map((s) => s.properties?.title)
+    .filter((t): t is string => Boolean(t));
 
-  const requiredTabs: Array<{ title: string; headers: readonly string[] }> = [
-    { title: GURUJI_SHEET_TABS.leads, headers: LEADS_XLSX_HEADERS },
-    { title: GURUJI_SHEET_TABS.followups, headers: FOLLOWUPS_XLSX_HEADERS },
-    { title: GURUJI_SHEET_TABS.chatLog, headers: GURUJI_CHAT_LOG_HEADERS },
-  ];
+  let resolvedTab = args.preferredTab;
 
-  const missingTabs = requiredTabs.filter((t) => !existingTabs.has(t.title));
-  if (missingTabs.length > 0) {
-    await googleApi(
-      token,
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}:batchUpdate`,
-      'POST',
-      {
-        requests: missingTabs.map((t) => ({
-          addSheet: { properties: { title: t.title } },
-        })),
-      },
-    );
+  if (!existingTitles.includes(args.preferredTab)) {
+    if (args.dedicatedSheet && existingTitles.length > 0) {
+      resolvedTab = existingTitles[0];
+    } else {
+      await googleApi(
+        args.token,
+        `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(args.spreadsheetId)}:batchUpdate`,
+        'POST',
+        {
+          requests: [{ addSheet: { properties: { title: args.preferredTab } } }],
+        },
+      );
+      resolvedTab = args.preferredTab;
+    }
   }
 
-  // Ensure header rows exist on all 3 tabs
+  // Ensure row 1 contains exact headers
+  const headerRange = encodeURIComponent(a1(resolvedTab, 'A1'));
   await googleApi(
-    token,
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values:batchUpdate`,
-    'POST',
-    {
-      valueInputOption: 'RAW',
-      data: requiredTabs.map((t) => ({
-        range: a1(t.title, 'A1'),
-        values: [[...t.headers]],
-      })),
-    },
+    args.token,
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(args.spreadsheetId)}/values/${headerRange}?valueInputOption=RAW`,
+    'PUT',
+    { values: [[...args.headers]] },
   );
+
+  return resolvedTab;
 }
 
 /**
- * Look up or auto-create the dedicated "Guruji Travel — Live Leads & Follow-ups"
- * Google Spreadsheet for this account (requires Google connected in b4u.chat/integrations).
+ * Resolves and prepares the Guruji Travel Google Spreadsheet(s) for this account.
+ * Supports 3 dedicated spreadsheets (Leads Summary, Follow-ups, Chat Log) or a
+ * single combined 3-tab spreadsheet if `GURUJI_GOOGLE_SHEET_ID` is set.
  */
-export async function ensureGurujiGoogleSheet(
+export async function ensureGurujiGoogleSheets(
   db: SupabaseClient,
   accountId: string,
-): Promise<{
-  connected: boolean;
-  token?: string;
-  spreadsheetId?: string;
-  spreadsheetUrl?: string;
-  error?: string;
-}> {
+): Promise<GurujiSheetsBundle> {
   let token = '';
   try {
     token = await accessToken(db, accountId);
@@ -191,17 +240,62 @@ export async function ensureGurujiGoogleSheet(
     };
   }
 
-  const envSheetId = process.env.GURUJI_GOOGLE_SHEET_ID?.trim();
-  if (envSheetId) {
-    await ensureTabsAndHeaders(token, envSheetId);
+  const { leadsId, followupsId, chatLogId } = resolveConfiguredGurujiSheetIds();
+
+  // If all three IDs are configured (default: 3 dedicated spreadsheets)
+  if (leadsId && followupsId && chatLogId) {
+    const dedicatedLeads = leadsId !== followupsId && leadsId !== chatLogId;
+    const dedicatedFollowups = followupsId !== leadsId && followupsId !== chatLogId;
+    const dedicatedChatLog = chatLogId !== leadsId && chatLogId !== followupsId;
+
+    const [leadsTab, followupsTab, chatLogTab] = await Promise.all([
+      ensureTabAndHeaders({
+        token,
+        spreadsheetId: leadsId,
+        preferredTab: GURUJI_SHEET_TABS.leads,
+        headers: LEADS_XLSX_HEADERS,
+        dedicatedSheet: dedicatedLeads,
+      }),
+      ensureTabAndHeaders({
+        token,
+        spreadsheetId: followupsId,
+        preferredTab: GURUJI_SHEET_TABS.followups,
+        headers: FOLLOWUPS_XLSX_HEADERS,
+        dedicatedSheet: dedicatedFollowups,
+      }),
+      ensureTabAndHeaders({
+        token,
+        spreadsheetId: chatLogId,
+        preferredTab: GURUJI_SHEET_TABS.chatLog,
+        headers: GURUJI_CHAT_LOG_HEADERS,
+        dedicatedSheet: dedicatedChatLog,
+      }),
+    ]);
+
     return {
       connected: true,
       token,
-      spreadsheetId: envSheetId,
-      spreadsheetUrl: sheetUrl(envSheetId),
+      leads: {
+        spreadsheetId: leadsId,
+        spreadsheetUrl: sheetUrl(leadsId),
+        tabName: leadsTab,
+      },
+      followups: {
+        spreadsheetId: followupsId,
+        spreadsheetUrl: sheetUrl(followupsId),
+        tabName: followupsTab,
+      },
+      chatLog: {
+        spreadsheetId: chatLogId,
+        spreadsheetUrl: sheetUrl(chatLogId),
+        tabName: chatLogTab,
+      },
+      spreadsheetId: leadsId,
+      spreadsheetUrl: sheetUrl(leadsId),
     };
   }
 
+  // Fallback: auto-create a single 3-tab spreadsheet and persist in sheet_configs
   const { data: existing } = await db
     .from('sheet_configs')
     .select('google_sheet_id')
@@ -211,83 +305,70 @@ export async function ensureGurujiGoogleSheet(
     .eq('active', true)
     .maybeSingle();
 
-  if (existing?.google_sheet_id) {
-    const id = String(existing.google_sheet_id);
-    return {
-      connected: true,
+  let spreadsheetId = existing?.google_sheet_id ? String(existing.google_sheet_id) : '';
+
+  if (!spreadsheetId) {
+    const created = await googleApi<{ spreadsheetId: string }>(
       token,
-      spreadsheetId: id,
-      spreadsheetUrl: sheetUrl(id),
-    };
+      'https://sheets.googleapis.com/v4/spreadsheets',
+      'POST',
+      {
+        properties: { title: 'Guruji Travel — Live Leads & Follow-ups' },
+        sheets: [
+          { properties: { title: GURUJI_SHEET_TABS.leads } },
+          { properties: { title: GURUJI_SHEET_TABS.followups } },
+          { properties: { title: GURUJI_SHEET_TABS.chatLog } },
+        ],
+      },
+    );
+    spreadsheetId = created.spreadsheetId;
+
+    await db
+      .from('sheet_configs')
+      .insert({
+        account_id: accountId,
+        sheet_type: 'custom',
+        google_sheet_id: spreadsheetId,
+        tab_name: GURUJI_SHEET_TABS.leads,
+        active: true,
+        webhook_secret_encrypted: encryptGoogleSecret(randomSecret()),
+      })
+      .then(() => null, () => null);
   }
 
-  // Create a brand-new 3-tab live spreadsheet in the user's Google Drive
-  const created = await googleApi<{ spreadsheetId: string }>(
-    token,
-    'https://sheets.googleapis.com/v4/spreadsheets',
-    'POST',
-    {
-      properties: { title: 'Guruji Travel — Live Leads & Follow-ups' },
-      sheets: [
-        { properties: { title: GURUJI_SHEET_TABS.leads } },
-        { properties: { title: GURUJI_SHEET_TABS.followups } },
-        { properties: { title: GURUJI_SHEET_TABS.chatLog } },
-      ],
-    },
-  );
+  const [leadsTab, followupsTab, chatLogTab] = await Promise.all([
+    ensureTabAndHeaders({
+      token,
+      spreadsheetId,
+      preferredTab: GURUJI_SHEET_TABS.leads,
+      headers: LEADS_XLSX_HEADERS,
+      dedicatedSheet: false,
+    }),
+    ensureTabAndHeaders({
+      token,
+      spreadsheetId,
+      preferredTab: GURUJI_SHEET_TABS.followups,
+      headers: FOLLOWUPS_XLSX_HEADERS,
+      dedicatedSheet: false,
+    }),
+    ensureTabAndHeaders({
+      token,
+      spreadsheetId,
+      preferredTab: GURUJI_SHEET_TABS.chatLog,
+      headers: GURUJI_CHAT_LOG_HEADERS,
+      dedicatedSheet: false,
+    }),
+  ]);
 
-  const spreadsheetId = created.spreadsheetId;
-
-  // Move into the account's Google Drive folder if provisioned
-  const { data: conn } = await db
-    .from('google_connections')
-    .select('folder_id')
-    .eq('account_id', accountId)
-    .maybeSingle();
-
-  if (conn?.folder_id) {
-    try {
-      const file = await googleApi<{ parents?: string[] }>(
-        token,
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(spreadsheetId)}?fields=parents`,
-      );
-      const query = new URLSearchParams({
-        addParents: String(conn.folder_id),
-        fields: 'id',
-      });
-      if (file.parents?.length) {
-        query.set('removeParents', file.parents.join(','));
-      }
-      await googleApi(
-        token,
-        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(spreadsheetId)}?${query}`,
-        'PATCH',
-      );
-    } catch {
-      // Non-fatal: spreadsheet still lives in root Drive
-    }
-  }
-
-  await ensureTabsAndHeaders(token, spreadsheetId);
-
-  // Persist spreadsheet ID in existing sheet_configs table (no new migration required)
-  await db
-    .from('sheet_configs')
-    .insert({
-      account_id: accountId,
-      sheet_type: 'custom',
-      google_sheet_id: spreadsheetId,
-      tab_name: GURUJI_SHEET_TABS.leads,
-      active: true,
-      webhook_secret_encrypted: encryptGoogleSecret(randomSecret()),
-    })
-    .then(() => null, () => null);
-
+  const url = sheetUrl(spreadsheetId);
   return {
     connected: true,
     token,
+    leads: { spreadsheetId, spreadsheetUrl: url, tabName: leadsTab },
+    followups: { spreadsheetId, spreadsheetUrl: url, tabName: followupsTab },
+    chatLog: { spreadsheetId, spreadsheetUrl: url, tabName: chatLogTab },
     spreadsheetId,
-    spreadsheetUrl: sheetUrl(spreadsheetId),
+    spreadsheetUrl: url,
   };
 }
 
@@ -333,7 +414,7 @@ async function upsertRowByFirstColumn(args: {
 
 /**
  * Sync a single WhatsApp chat turn (lead summary + optional follow-up + verbatim chat log)
- * into the live Google Sheet. Never throws if Google is not connected.
+ * into the live Google Sheet(s). Never throws if Google is not connected.
  */
 export async function syncGurujiChatTurnToGoogleSheet(
   db: SupabaseClient,
@@ -350,23 +431,23 @@ export async function syncGurujiChatTurnToGoogleSheet(
   },
 ): Promise<{ synced: boolean; spreadsheetUrl?: string; error?: string }> {
   try {
-    const sheet = await ensureGurujiGoogleSheet(db, args.accountId);
-    if (!sheet.connected || !sheet.token || !sheet.spreadsheetId) {
-      return { synced: false, error: sheet.error ?? 'Google Sheets not connected' };
+    const sheets = await ensureGurujiGoogleSheets(db, args.accountId);
+    if (!sheets.connected || !sheets.token || !sheets.leads || !sheets.followups || !sheets.chatLog) {
+      return { synced: false, error: sheets.error ?? 'Google Sheets not connected' };
     }
 
-    const { token, spreadsheetId, spreadsheetUrl } = sheet;
+    const { token } = sheets;
 
-    // 1) Upsert lead into "Leads Summary"
+    // 1) Upsert lead into Leads Summary spreadsheet
     await upsertRowByFirstColumn({
       token,
-      spreadsheetId,
-      tab: GURUJI_SHEET_TABS.leads,
+      spreadsheetId: sheets.leads.spreadsheetId,
+      tab: sheets.leads.tabName,
       keyValue: args.leadCode,
       rowValues: formatLeadRowValues(args.leadPayload),
     });
 
-    // 2) Upsert follow-up into "Follow-ups" if saved
+    // 2) Upsert follow-up into Follow-ups spreadsheet if saved
     if (args.followupId) {
       const { data: fuRow } = await db
         .from('travel_followups')
@@ -376,15 +457,15 @@ export async function syncGurujiChatTurnToGoogleSheet(
       if (fuRow) {
         await upsertRowByFirstColumn({
           token,
-          spreadsheetId,
-          tab: GURUJI_SHEET_TABS.followups,
+          spreadsheetId: sheets.followups.spreadsheetId,
+          tab: sheets.followups.tabName,
           keyValue: String(fuRow.id),
           rowValues: formatFollowupRowValues(fuRow as Record<string, unknown>),
         });
       }
     }
 
-    // 3) Append verbatim message + reply to "Chat Log"
+    // 3) Append verbatim message + reply to Chat Log spreadsheet
     const route = formatRouteWithAirports({
       origin: args.requirement.origin,
       originCode: args.requirement.origin_airport_code,
@@ -402,15 +483,15 @@ export async function syncGurujiChatTurnToGoogleSheet(
       args.aiReply.slice(0, 1500),
       route,
     ];
-    const logRange = encodeURIComponent(a1(GURUJI_SHEET_TABS.chatLog, 'A:I'));
+    const logRange = encodeURIComponent(a1(sheets.chatLog.tabName, 'A:I'));
     await googleApi(
       token,
-      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${logRange}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheets.chatLog.spreadsheetId)}/values/${logRange}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
       'POST',
       { values: [chatRow] },
     );
 
-    return { synced: true, spreadsheetUrl };
+    return { synced: true, spreadsheetUrl: sheets.leads.spreadsheetUrl };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.warn('[guruji-travel] Live Google Sheet sync skipped:', msg);
@@ -419,7 +500,7 @@ export async function syncGurujiChatTurnToGoogleSheet(
 }
 
 /**
- * Full backfill sync of all Guruji Travel leads & follow-ups into the live Google Sheet.
+ * Full backfill sync of all Guruji Travel leads & follow-ups into the live Google Sheet(s).
  */
 export async function syncAllGurujiDataToGoogleSheet(
   db: SupabaseClient,
@@ -428,17 +509,22 @@ export async function syncAllGurujiDataToGoogleSheet(
   synced: boolean;
   spreadsheetId?: string;
   spreadsheetUrl?: string;
+  sheets?: {
+    leads: GurujiSheetTarget;
+    followups: GurujiSheetTarget;
+    chatLog: GurujiSheetTarget;
+  };
   leadsCount: number;
   followupsCount: number;
   error?: string;
 }> {
-  const sheet = await ensureGurujiGoogleSheet(db, accountId);
-  if (!sheet.connected || !sheet.token || !sheet.spreadsheetId) {
+  const sheets = await ensureGurujiGoogleSheets(db, accountId);
+  if (!sheets.connected || !sheets.token || !sheets.leads || !sheets.followups || !sheets.chatLog) {
     return {
       synced: false,
       leadsCount: 0,
       followupsCount: 0,
-      error: sheet.error ?? 'Connect Google in Integrations first.',
+      error: sheets.error ?? 'Connect Google in Integrations first.',
     };
   }
 
@@ -462,30 +548,30 @@ export async function syncAllGurujiDataToGoogleSheet(
     formatFollowupRowValues,
   );
 
-  await ensureTabsAndHeaders(sheet.token, sheet.spreadsheetId);
-
-  const dataUpdates: Array<{ range: string; values: string[][] }> = [
-    {
-      range: a1(GURUJI_SHEET_TABS.leads, 'A1'),
-      values: [[...LEADS_XLSX_HEADERS], ...leadRows],
-    },
-    {
-      range: a1(GURUJI_SHEET_TABS.followups, 'A1'),
-      values: [[...FOLLOWUPS_XLSX_HEADERS], ...followupRows],
-    },
-  ];
-
-  await googleApi(
-    sheet.token,
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheet.spreadsheetId)}/values:batchUpdate`,
-    'POST',
-    { valueInputOption: 'RAW', data: dataUpdates },
-  );
+  await Promise.all([
+    googleApi(
+      sheets.token,
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheets.leads.spreadsheetId)}/values/${encodeURIComponent(a1(sheets.leads.tabName, 'A1'))}?valueInputOption=RAW`,
+      'PUT',
+      { values: [[...LEADS_XLSX_HEADERS], ...leadRows] },
+    ),
+    googleApi(
+      sheets.token,
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheets.followups.spreadsheetId)}/values/${encodeURIComponent(a1(sheets.followups.tabName, 'A1'))}?valueInputOption=RAW`,
+      'PUT',
+      { values: [[...FOLLOWUPS_XLSX_HEADERS], ...followupRows] },
+    ),
+  ]);
 
   return {
     synced: true,
-    spreadsheetId: sheet.spreadsheetId,
-    spreadsheetUrl: sheet.spreadsheetUrl,
+    spreadsheetId: sheets.leads.spreadsheetId,
+    spreadsheetUrl: sheets.leads.spreadsheetUrl,
+    sheets: {
+      leads: sheets.leads,
+      followups: sheets.followups,
+      chatLog: sheets.chatLog,
+    },
     leadsCount: leadRows.length,
     followupsCount: followupRows.length,
   };

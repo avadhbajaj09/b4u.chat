@@ -178,7 +178,11 @@ export function GurujiTravelDashboard() {
   const [followupDrafts, setFollowupDrafts] = useState<Record<string, string>>({});
   const [sendingFollowupId, setSendingFollowupId] = useState<string | null>(null);
   const [importingXlsx, setImportingXlsx] = useState(false);
-  const [liveSheetUrl, setLiveSheetUrl] = useState<string | null>(null);
+  const [liveSheetUrls, setLiveSheetUrls] = useState<{
+    leads?: string | null;
+    followups?: string | null;
+    chatLog?: string | null;
+  }>({});
   const [syncingGoogleSheet, setSyncingGoogleSheet] = useState(false);
 
   const applyDashboardPayload = useCallback((json: DashboardApiPayload | null) => {
@@ -218,9 +222,25 @@ export function GurujiTravelDashboard() {
       });
     fetch('/api/guruji-travel/sheets-sync', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { spreadsheetUrl?: string | null } | null) => {
-        if (active && json?.spreadsheetUrl) setLiveSheetUrl(json.spreadsheetUrl);
-      })
+      .then(
+        (
+          json: {
+            spreadsheetUrl?: string | null;
+            sheets?: {
+              leads?: { spreadsheetUrl?: string };
+              followups?: { spreadsheetUrl?: string };
+              chatLog?: { spreadsheetUrl?: string };
+            } | null;
+          } | null,
+        ) => {
+          if (!active || !json) return;
+          setLiveSheetUrls({
+            leads: json.sheets?.leads?.spreadsheetUrl ?? json.spreadsheetUrl ?? null,
+            followups: json.sheets?.followups?.spreadsheetUrl ?? null,
+            chatLog: json.sheets?.chatLog?.spreadsheetUrl ?? null,
+          });
+        },
+      )
       .catch(() => {});
     return () => {
       active = false;
@@ -234,6 +254,11 @@ export function GurujiTravelDashboard() {
       const json = (await res.json().catch(() => ({}))) as {
         synced?: boolean;
         spreadsheetUrl?: string;
+        sheets?: {
+          leads?: { spreadsheetUrl?: string };
+          followups?: { spreadsheetUrl?: string };
+          chatLog?: { spreadsheetUrl?: string };
+        };
         leadsCount?: number;
         followupsCount?: number;
         error?: string;
@@ -242,9 +267,13 @@ export function GurujiTravelDashboard() {
         toast.error(json.error || 'Connect Google in Integrations first to sync live Google Sheet.');
         return;
       }
-      if (json.spreadsheetUrl) setLiveSheetUrl(json.spreadsheetUrl);
+      setLiveSheetUrls({
+        leads: json.sheets?.leads?.spreadsheetUrl ?? json.spreadsheetUrl ?? null,
+        followups: json.sheets?.followups?.spreadsheetUrl ?? null,
+        chatLog: json.sheets?.chatLog?.spreadsheetUrl ?? null,
+      });
       toast.success(
-        `Synced ${json.leadsCount ?? 0} lead(s) & ${json.followupsCount ?? 0} follow-up(s) to live Google Sheet!`,
+        `Synced ${json.leadsCount ?? 0} lead(s) & ${json.followupsCount ?? 0} follow-up(s) to your live Google Sheets!`,
       );
     } finally {
       setSyncingGoogleSheet(false);
@@ -572,15 +601,37 @@ export function GurujiTravelDashboard() {
             <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
             {syncingGoogleSheet ? 'Syncing Sheet…' : 'Sync Live Google Sheet'}
           </Button>
-          {liveSheetUrl && (
+          {liveSheetUrls.leads && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
-                window.open(liveSheetUrl, '_blank', 'noopener,noreferrer');
+                window.open(liveSheetUrls.leads!, '_blank', 'noopener,noreferrer');
               }}
             >
-              <Globe className="mr-1.5 h-3.5 w-3.5" /> Open Live Sheet
+              <Globe className="mr-1.5 h-3.5 w-3.5" /> Leads Sheet
+            </Button>
+          )}
+          {liveSheetUrls.followups && liveSheetUrls.followups !== liveSheetUrls.leads && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                window.open(liveSheetUrls.followups!, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              <Globe className="mr-1.5 h-3.5 w-3.5" /> Follow-ups Sheet
+            </Button>
+          )}
+          {liveSheetUrls.chatLog && liveSheetUrls.chatLog !== liveSheetUrls.leads && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                window.open(liveSheetUrls.chatLog!, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              <Globe className="mr-1.5 h-3.5 w-3.5" /> Chat Log Sheet
             </Button>
           )}
           <Button
