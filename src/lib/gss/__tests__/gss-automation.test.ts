@@ -543,7 +543,7 @@ describe('Phase 23–29: Compliance, Tenant Isolation, Opt-Outs, Timeouts & Reco
     expect(timeoutRes.outbound.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('reconciles mutually exclusive tags and builds complete 30-module visual flow & knowledge seed', () => {
+  it('reconciles mutually exclusive tags and builds complete valid bilingual visual flow & knowledge seed', () => {
     const diff = reconcileTags(
       ['GSS27_APPLICATION_NOT_SUBMITTED', 'GSS27_LANGUAGE_HINDI'],
       ['GSS27_APPLICATION_SUBMITTED', 'GSS27_LANGUAGE_ENGLISH'],
@@ -553,8 +553,41 @@ describe('Phase 23–29: Compliance, Tenant Isolation, Opt-Outs, Timeouts & Reco
     expect(diff.added).toContain('GSS27_APPLICATION_SUBMITTED');
 
     const flow = buildGssVisualFlowDefinition();
-    expect(flow.nodes.length).toBeGreaterThanOrEqual(15);
+    expect(flow.status).toBe('active');
+    expect(flow.trigger_type).toBe('keyword');
+    expect(flow.nodes.length).toBeGreaterThanOrEqual(40);
     expect(GSS_KNOWLEDGE_SEED.length).toBeGreaterThanOrEqual(15);
+
+    const issues = validateFlowForActivation(
+      {
+        name: flow.name,
+        trigger_type: flow.trigger_type,
+        trigger_config: flow.trigger_config,
+        entry_node_id: flow.entry_node_id,
+      },
+      flow.nodes,
+    );
+    expect(issues).toEqual([]);
+
+    // All 4 template buttons (both titles and payloads) must trigger the flow
+    for (const trigger of [
+      'हाँ, भरा है',
+      'नहीं, नहीं भरा है',
+      'Yes, Applied',
+      'No, Not Applied',
+      'gss27_applied_hi',
+      'gss27_not_applied_hi',
+      'gss27_applied_en',
+      'gss27_not_applied_en',
+    ]) {
+      expect(matchesKeywordTrigger(trigger, flow.trigger_config)).toBe(true);
+    }
+
+    // Opt-in before registration: declined nodes must NOT claim registration
+    const hiDec = flow.nodes.find((n) => n.node_key === 'hi_2_intro_dec');
+    const enDec = flow.nodes.find((n) => n.node_key === 'en_2_intro_dec');
+    expect(String(hiDec?.config.text ?? '')).not.toContain('रजिस्टर कर लिया');
+    expect(String(enDec?.config.text ?? '')).not.toContain('registered your number');
   });
 
   it('aborts workspace access if email mismatches gsskhargone@gmail.com or phone_number_id equals mobile number', async () => {

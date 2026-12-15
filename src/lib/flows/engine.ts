@@ -1060,6 +1060,119 @@ async function handleReplyForActiveRun(
     return { consumed: true, flow_run_id: run.id, outcome: "no_match" };
   }
 
+  // GSS Global Rules 6 & 7 (STOP opt-out + Who Are You fallback) scoped to
+  // GSS bilingual flow nodes (`hi_*` / `en_*`) so other tenants are untouched.
+  if (
+    message.kind === "text" &&
+    (run.current_node_key.startsWith("hi_") ||
+      run.current_node_key.startsWith("en_"))
+  ) {
+    const rawTxt = message.text.trim();
+    const txtLower = rawTxt.toLowerCase();
+    const isHi = run.current_node_key.startsWith("hi_");
+
+    // Global Rule 6: STOP / opt-out anytime -> exact HI/EN reply + tag `G - Do Not Contact` + end run
+    if (
+      txtLower === "stop" ||
+      txtLower === "opt out" ||
+      txtLower === "opt-out" ||
+      txtLower === "unsubscribe" ||
+      txtLower === "बंद" ||
+      txtLower === "बंद करें" ||
+      txtLower === "band" ||
+      txtLower === "band karo"
+    ) {
+      try {
+        await engineSendText({
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          text: isHi
+            ? "जी ठीक है, आपका नंबर संदेश सूची से हटा दिया गया है। अब आगे कोई संदेश नहीं भेजा जाएगा। धन्यवाद!"
+            : "You have been opted out. We will not send any further messages. Thank you!",
+        });
+      } catch (err) {
+        await logEvent(db, run.id, "error", run.current_node_key, {
+          reason: "gss_stop_reply_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+      try {
+        const { data: existingDncTag } = await db
+          .from("tags")
+          .select("id")
+          .eq("account_id", run.account_id)
+          .eq("name", "G - Do Not Contact")
+          .maybeSingle();
+        let dncTagId = (existingDncTag as { id?: string } | null)?.id ?? null;
+        if (!dncTagId) {
+          const { data: createdTag } = await db
+            .from("tags")
+            .insert({
+              account_id: run.account_id,
+              user_id: run.user_id,
+              name: "G - Do Not Contact",
+              color: "#dc2626",
+            })
+            .select("id")
+            .maybeSingle();
+          dncTagId = (createdTag as { id?: string } | null)?.id ?? null;
+        }
+        if (dncTagId && run.contact_id) {
+          await addContactTagAndDispatch({
+            db,
+            accountId: run.account_id,
+            contactId: run.contact_id,
+            tagId: dncTagId,
+            context: {
+              conversation_id: run.conversation_id ?? undefined,
+              vars: run.vars,
+            },
+          });
+        }
+      } catch (err) {
+        await logEvent(db, run.id, "error", run.current_node_key, {
+          reason: "gss_dnc_tag_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+      await logEvent(db, run.id, "completed", run.current_node_key, {
+        reason: "gss_stop_opt_out",
+      });
+      await endRun(db, run.id, "completed", "user_stop_opt_out");
+      return { consumed: true, flow_run_id: run.id, outcome: "completed" };
+    }
+
+    // Global Rule 7: Who Are You fallback -> Maya from GPS Team Khargone + prompt to tap option above
+    if (
+      /\b(who are you|who is this|who r u|kaun ho|kon ho|aap kaun|aap kon)\b/i.test(
+        txtLower,
+      ) ||
+      rawTxt.includes("कौन हो") ||
+      rawTxt.includes("कौन हैं") ||
+      rawTxt.includes("कौन है")
+    ) {
+      try {
+        await engineSendText({
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          text: isHi
+            ? "नमस्कार अभिभावक जी! 🙏 मैं *माया*, GPS (गोकुलदास सैनिक स्कूल) टीम, खरगोन से बात कर रही हूँ। कृपया आगे बढ़ने के लिए ऊपर दिए गए विकल्पों में से एक चुनें।"
+            : "Hello Dear Parent! 🙏 I am *Maya* from the GPS (Gokuldas Sainik School) Team, Khargone. Please tap one of the options above to continue.",
+        });
+      } catch (err) {
+        await logEvent(db, run.id, "error", run.current_node_key, {
+          reason: "gss_who_are_you_reply_failed",
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+      return { consumed: true, flow_run_id: run.id, outcome: "fallback_fired" };
+    }
+  }
+
   // Allow user to reset to main menu at any time if they type menu/start/restart/reset or come from Instagram ads
   if (message.kind === "text") {
     const txt = message.text.trim().toLowerCase();
@@ -1235,6 +1348,20 @@ async function startNewRun(
   input: DispatchInboundInput,
   nodes: Map<string, FlowNodeRow>,
 ): Promise<DispatchInboundResult> {
+  const triggerText =
+    input.message.kind === "text"
+      ? input.message.text
+      : [input.message.reply_title, input.message.reply_id]
+          .filter((v): v is string => Boolean(v && v.trim()))
+          .join(" | ");
+  const triggerReplyId =
+    input.message.kind === "interactive_reply" ? input.message.reply_id : "";
+  const initialVars: Record<string, unknown> = {
+    trigger_text: triggerText,
+    trigger_text_lower: triggerText.toLowerCase(),
+    trigger_reply_id: triggerReplyId,
+  };
+
   // INSERT — partial unique index `idx_one_active_run_per_contact`
   // catches concurrent inserts with 23505. We catch and return as
   // consumed:true (the parallel webhook handles it).
@@ -1254,6 +1381,7 @@ async function startNewRun(
       conversation_id: input.conversationId,
       status: "active",
       current_node_key: flow.entry_node_id,
+      vars: initialVars,
     })
     .select("*")
     .maybeSingle();
@@ -1267,6 +1395,7 @@ async function startNewRun(
     return { consumed: false, outcome: "no_match" };
   }
   const run = inserted as FlowRunRow;
+  run.vars = { ...initialVars, ...(run.vars ?? {}) };
   await logEvent(db, run.id, "started", flow.entry_node_id, {
     flow_id: flow.id,
     trigger_type: flow.trigger_type,
