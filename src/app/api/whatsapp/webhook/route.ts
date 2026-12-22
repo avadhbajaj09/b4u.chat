@@ -2,7 +2,10 @@ import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia, sendMediaMessage, sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
-import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
+import {
+  mirrorInboundMedia,
+  shouldSkipMirrorForPhone,
+} from '@/lib/whatsapp/mirror-inbound-media'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import {
   hasUsableIdentity,
@@ -471,7 +474,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           // read before migration 039 lands would have it undefined,
           // and losing attachments is the failure mode worth avoiding.
           config.mirror_inbound_media !== false,
-          phoneNumberId
+          phoneNumberId,
+          value.metadata.display_phone_number
         )
       }
     }
@@ -923,7 +927,8 @@ async function processMessage(
   // Per-account opt-out for the inbound-media mirror (migration 039).
   // See parseMessageContent for what it turns off.
   mirrorMedia: boolean,
-  phoneNumberId?: string
+  phoneNumberId?: string,
+  displayPhoneNumber?: string
 ) {
   // Phone number OR business-scoped user ID — Meta sends only the
   // latter for a sender who has adopted a WhatsApp username (#519).
@@ -998,12 +1003,21 @@ async function processMessage(
     }
   }
 
+  // Never mirror inbound media for excluded phone numbers (business line or sender).
+  const skipExcludedPhoneMirror = shouldSkipMirrorForPhone([
+    displayPhoneNumber,
+    identity.phone,
+    message.from,
+  ])
+
   // Parse message content based on type
   const { contentText, mediaUrl, mediaType, interactiveReplyId } =
     await parseMessageContent(
       message,
       accessToken,
-      mirrorMedia && !skipPublicMediaMirror ? { accountId } : null
+      mirrorMedia && !skipPublicMediaMirror && !skipExcludedPhoneMirror
+        ? { accountId }
+        : null
     )
 
   // Resolve swipe-reply context if present. A missing parent is fine —

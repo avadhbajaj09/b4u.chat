@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  DEFAULT_INBOUND_MEDIA_RETENTION_DAYS,
+  DEFAULT_MIRROR_EXCLUDED_PHONES,
   MIRROR_BUCKET,
+  cleanupExpiredInboundMedia,
   mirrorFileName,
   mirrorInboundMedia,
   normalizeMimeType,
+  shouldSkipMirrorForPhone,
+  type CleanupStorageObject,
 } from "./mirror-inbound-media";
 import { MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 
@@ -272,5 +277,83 @@ describe("mirrorInboundMedia", () => {
     });
 
     expect(uploads[0].options.contentType).toBe("image/png");
+  });
+});
+
+describe("shouldSkipMirrorForPhone", () => {
+  it("excludes default numbers regardless of country code or formatting", () => {
+    expect(DEFAULT_MIRROR_EXCLUDED_PHONES).toContain("8878933778");
+    expect(DEFAULT_MIRROR_EXCLUDED_PHONES).toContain("9406633778");
+
+    expect(shouldSkipMirrorForPhone(["8878933778"])).toBe(true);
+    expect(shouldSkipMirrorForPhone(["918878933778"])).toBe(true);
+    expect(shouldSkipMirrorForPhone(["+91 88789 33778"])).toBe(true);
+    expect(shouldSkipMirrorForPhone(["+91-94066-33778"])).toBe(true);
+    expect(shouldSkipMirrorForPhone([null, undefined, "9406633778"])).toBe(true);
+  });
+
+  it("allows unrelated numbers", () => {
+    expect(shouldSkipMirrorForPhone(["+919993197533", "15551230000"])).toBe(false);
+    expect(shouldSkipMirrorForPhone([null, undefined, ""])).toBe(false);
+  });
+
+  it("supports custom env override and empty list", () => {
+    expect(shouldSkipMirrorForPhone(["+919876543210"], ["9876543210"])).toBe(true);
+    expect(shouldSkipMirrorForPhone(["8878933778"], [])).toBe(false);
+  });
+});
+
+describe("cleanupExpiredInboundMedia", () => {
+  it("deletes only inbound files older than 7 days and leaves newer/outbound files alone", async () => {
+    const nowMs = Date.parse("2026-12-22T12:00:00.000Z");
+    const eightDaysAgo = new Date(nowMs - 8 * 86_400_000).toISOString();
+    const twoDaysAgo = new Date(nowMs - 2 * 86_400_000).toISOString();
+    const removed: string[] = [];
+
+    const tree: Record<string, CleanupStorageObject[]> = {
+      "": [
+        { name: "account-aaa", id: null },
+        { name: "account-bbb", id: null },
+        { name: "misc-file.png", id: "x" },
+      ],
+      "account-aaa/inbound": [
+        { name: "old-1.jpg", id: "1", created_at: eightDaysAgo, metadata: { size: 500_000 } },
+        { name: "fresh-1.jpg", id: "2", created_at: twoDaysAgo, metadata: { size: 200_000 } },
+        { name: ".emptyFolderPlaceholder", id: "3", created_at: eightDaysAgo },
+        { name: "nested-folder", id: null },
+      ],
+      "account-bbb/inbound": [
+        { name: "old-2.mp4", id: "4", created_at: eightDaysAgo, metadata: { size: 1_500_000 } },
+      ],
+    };
+
+    const storage = {
+      from() {
+        return {
+          async list(path = "") {
+            return { data: tree[path] ?? [], error: null };
+          },
+          async remove(paths: string[]) {
+            removed.push(...paths);
+            return { error: null };
+          },
+        };
+      },
+    };
+
+    const result = await cleanupExpiredInboundMedia({
+      storage,
+      nowMs,
+    });
+
+    expect(result.retentionDays).toBe(DEFAULT_INBOUND_MEDIA_RETENTION_DAYS);
+    expect(result.scannedCount).toBe(3);
+    expect(result.deletedCount).toBe(2);
+    expect(result.deletedBytes).toBe(2_000_000);
+    expect(result.errors).toEqual([]);
+    expect(removed).toEqual([
+      "account-aaa/inbound/old-1.jpg",
+      "account-bbb/inbound/old-2.mp4",
+    ]);
   });
 });

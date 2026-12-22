@@ -46,6 +46,212 @@ export const MIRROR_BUCKET = "chat-media";
  */
 export const MIRROR_FOLDER = "inbound";
 
+/**
+ * Default phone numbers whose inbound WhatsApp media must never be mirrored
+ * into Supabase Storage (always fall back to Meta's proxy URL instead).
+ * Override at runtime with `WHATSAPP_MIRROR_EXCLUDED_PHONES` (comma-separated).
+ */
+export const DEFAULT_MIRROR_EXCLUDED_PHONES = [
+  "8878933778",
+  "9406633778",
+] as const;
+
+/** Default retention window (days) for mirrored inbound media in `chat-media`. */
+export const DEFAULT_INBOUND_MEDIA_RETENTION_DAYS = 7;
+
+function digitsOnly(value?: string | null): string {
+  return String(value ?? "").replace(/\D/g, "");
+}
+
+function getConfiguredExcludedPhones(): string[] {
+  const raw = process.env.WHATSAPP_MIRROR_EXCLUDED_PHONES;
+  if (raw === undefined) return [...DEFAULT_MIRROR_EXCLUDED_PHONES];
+  return raw
+    .split(",")
+    .map((entry) => digitsOnly(entry))
+    .filter(Boolean);
+}
+
+function phonesMatch(candidate: string, excluded: string): boolean {
+  if (!candidate || !excluded) return false;
+  if (candidate === excluded) return true;
+  if (candidate.length >= 10 && excluded.length >= 10) {
+    return candidate.slice(-10) === excluded.slice(-10);
+  }
+  return false;
+}
+
+/**
+ * Returns true if any provided phone number (sender phone, business
+ * display_phone_number, etc.) matches the configured exclusion list.
+ * Matches full digits or trailing 10 digits so `8878933778`, `918878933778`,
+ * and `+91 88789 33778` are all treated identically.
+ */
+export function shouldSkipMirrorForPhone(
+  phones: Array<string | null | undefined>,
+  excludedPhones: readonly string[] = getConfiguredExcludedPhones(),
+): boolean {
+  const normalizedExcluded = excludedPhones
+    .map((p) => digitsOnly(p))
+    .filter(Boolean);
+  if (normalizedExcluded.length === 0) return false;
+
+  for (const phone of phones) {
+    const candidate = digitsOnly(phone);
+    if (!candidate) continue;
+    if (normalizedExcluded.some((excluded) => phonesMatch(candidate, excluded))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Storage surface needed by `cleanupExpiredInboundMedia`. */
+export interface CleanupStorageObject {
+  name: string;
+  id?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  metadata?: { size?: number | string | null } | null;
+}
+
+export interface CleanupStorage {
+  from(bucket: string): {
+    list(
+      path?: string,
+      options?: { limit?: number; offset?: number },
+    ): Promise<{
+      data: CleanupStorageObject[] | null;
+      error: { message: string } | null;
+    }>;
+    remove(paths: string[]): Promise<{
+      data?: unknown;
+      error: { message: string } | null;
+    }>;
+  };
+}
+
+export interface CleanupExpiredInboundMediaResult {
+  retentionDays: number;
+  cutoffIso: string;
+  scannedCount: number;
+  deletedCount: number;
+  deletedBytes: number;
+  errors: string[];
+}
+
+const LIST_PAGE_SIZE = 1000;
+const REMOVE_BATCH_SIZE = 100;
+
+function extractTimestampMs(obj: CleanupStorageObject): number | null {
+  const rawDate = obj.created_at || obj.updated_at;
+  if (rawDate) {
+    const parsed = Date.parse(rawDate);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  // Fallback for synthetic/missing metadata: check `-<epochSeconds>.<ext>` suffix.
+  const match = /-(\d{10})(?:\.[^.]+)?$/.exec(obj.name);
+  if (match) {
+    const epochMs = Number(match[1]) * 1000;
+    if (Number.isFinite(epochMs)) return epochMs;
+  }
+  return null;
+}
+
+/**
+ * Deletes mirrored inbound WhatsApp media inside `chat-media/account-<id>/inbound/`
+ * that is older than `retentionDays` (default 7 days) via the Storage API so
+ * physical object bytes are actually reclaimed. Outbound template/campaign media
+ * outside `inbound/` is never touched.
+ */
+export async function cleanupExpiredInboundMedia(args: {
+  storage: CleanupStorage;
+  retentionDays?: number;
+  nowMs?: number;
+}): Promise<CleanupExpiredInboundMediaResult> {
+  const envDays = Number(process.env.INBOUND_MEDIA_RETENTION_DAYS);
+  const rawDays =
+    typeof args.retentionDays === "number" && Number.isFinite(args.retentionDays)
+      ? args.retentionDays
+      : Number.isFinite(envDays) && envDays > 0
+        ? envDays
+        : DEFAULT_INBOUND_MEDIA_RETENTION_DAYS;
+  const retentionDays = Math.max(1, Math.floor(rawDays));
+  const nowMs = args.nowMs ?? Date.now();
+  const cutoffMs = nowMs - retentionDays * 24 * 60 * 60 * 1000;
+  const bucket = args.storage.from(MIRROR_BUCKET);
+
+  let scannedCount = 0;
+  let deletedCount = 0;
+  let deletedBytes = 0;
+  const errors: string[] = [];
+
+  const listAll = async (prefix: string): Promise<CleanupStorageObject[]> => {
+    const items: CleanupStorageObject[] = [];
+    for (let offset = 0; ; offset += LIST_PAGE_SIZE) {
+      const { data, error } = await bucket.list(prefix, {
+        limit: LIST_PAGE_SIZE,
+        offset,
+      });
+      if (error) {
+        errors.push(`list(${prefix}): ${error.message}`);
+        break;
+      }
+      const page = data ?? [];
+      items.push(...page);
+      if (page.length < LIST_PAGE_SIZE) break;
+    }
+    return items;
+  };
+
+  const rootEntries = await listAll("");
+  const accountFolders = rootEntries
+    .map((entry) => entry.name)
+    .filter((name) => name.startsWith("account-"));
+
+  for (const accountFolder of accountFolders) {
+    const inboundPrefix = `${accountFolder}/${MIRROR_FOLDER}`;
+    const inboundEntries = await listAll(inboundPrefix);
+    const toDelete: Array<{ path: string; bytes: number }> = [];
+
+    for (const entry of inboundEntries) {
+      if (!entry.name || entry.name === ".emptyFolderPlaceholder") continue;
+      // Supabase Storage returns folders with id === null; only scan files.
+      if (entry.id === null) continue;
+      scannedCount += 1;
+
+      const ts = extractTimestampMs(entry);
+      if (ts === null || ts >= cutoffMs) continue;
+
+      const rawSize = Number(entry.metadata?.size ?? 0);
+      toDelete.push({
+        path: `${inboundPrefix}/${entry.name}`,
+        bytes: Number.isFinite(rawSize) && rawSize > 0 ? rawSize : 0,
+      });
+    }
+
+    for (let i = 0; i < toDelete.length; i += REMOVE_BATCH_SIZE) {
+      const batch = toDelete.slice(i, i + REMOVE_BATCH_SIZE);
+      const { error } = await bucket.remove(batch.map((item) => item.path));
+      if (error) {
+        errors.push(`remove(${inboundPrefix}): ${error.message}`);
+        continue;
+      }
+      deletedCount += batch.length;
+      deletedBytes += batch.reduce((sum, item) => sum + item.bytes, 0);
+    }
+  }
+
+  return {
+    retentionDays,
+    cutoffIso: new Date(cutoffMs).toISOString(),
+    scannedCount,
+    deletedCount,
+    deletedBytes,
+    errors,
+  };
+}
+
 export interface MirrorInboundMediaArgs {
   /** Service-role `supabase.storage` — RLS is bypassed, MIME/size limits are not. */
   storage: MirrorStorage;

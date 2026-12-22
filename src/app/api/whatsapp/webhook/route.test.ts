@@ -305,6 +305,7 @@ const LEGACY_CONTACTS = [{ wa_id: '15551230000', profile: { name: 'Ada' } }]
 function inboundRequest(
   message: Record<string, unknown> = TEXT_MESSAGE,
   contacts: Record<string, unknown>[] = LEGACY_CONTACTS,
+  displayPhoneNumber?: string,
 ) {
   const body = {
     entry: [
@@ -313,7 +314,12 @@ function inboundRequest(
           {
             field: 'messages',
             value: {
-              metadata: { phone_number_id: 'pn-1' },
+              metadata: {
+                phone_number_id: 'pn-1',
+                ...(displayPhoneNumber
+                  ? { display_phone_number: displayPhoneNumber }
+                  : {}),
+              },
               contacts,
               messages: [message],
             },
@@ -331,8 +337,9 @@ function inboundRequest(
 async function runWebhook(
   message?: Record<string, unknown>,
   contacts?: Record<string, unknown>[],
+  displayPhoneNumber?: string,
 ) {
-  const res = await POST(inboundRequest(message, contacts))
+  const res = await POST(inboundRequest(message, contacts, displayPhoneNumber))
   // Drain the after() callback exactly as the runtime would.
   for (const cb of h.state.afterCallbacks) await cb()
   return res
@@ -637,6 +644,31 @@ describe('inbound webhook: inbound media is mirrored (#466)', () => {
       media_url: '/api/whatsapp/media/1234567890123456',
       // Still recorded — the MIME type costs nothing and makes the
       // download name right even for proxied media.
+      media_type: 'image/jpeg',
+    })
+  })
+
+  it('does not mirror inbound media for excluded sender phone 8878933778', async () => {
+    await runWebhook(
+      { ...IMAGE_MESSAGE, from: '918878933778' },
+      [{ wa_id: '918878933778', profile: { name: 'Excluded Sender' } }],
+    )
+
+    expect(mockDownloadMedia).not.toHaveBeenCalled()
+    expect(h.state.storageUploads).toHaveLength(0)
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      media_url: '/api/whatsapp/media/1234567890123456',
+      media_type: 'image/jpeg',
+    })
+  })
+
+  it('does not mirror inbound media for excluded business display phone 9406633778', async () => {
+    await runWebhook(IMAGE_MESSAGE, LEGACY_CONTACTS, '+91 94066 33778')
+
+    expect(mockDownloadMedia).not.toHaveBeenCalled()
+    expect(h.state.storageUploads).toHaveLength(0)
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      media_url: '/api/whatsapp/media/1234567890123456',
       media_type: 'image/jpeg',
     })
   })
