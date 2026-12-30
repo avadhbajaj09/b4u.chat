@@ -8,10 +8,10 @@ import {
 import { NextResponse, type NextRequest } from 'next/server'
 
 const protectedPaths = [
-  '/agents', '/analytics', '/automations', '/bookings', '/broadcasts',
+  '/ads', '/agents', '/analytics', '/automations', '/bookings', '/broadcasts',
   '/commerce', '/contacts', '/dashboard', '/developer-console', '/flows',
   '/growth-tools', '/inbox', '/integrations', '/leads', '/notifications',
-  '/onboarding', '/payments', '/pipelines', '/settings', '/templates',
+  '/onboarding', '/payments', '/pipelines', '/settings', '/social', '/templates',
 ]
 
 function isProtectedPath(pathname: string) {

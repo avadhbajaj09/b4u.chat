@@ -68,8 +68,9 @@ export type SignatureCheckResult =
 export function verifyMetaWebhookSignatureDetailed(
   rawBody: string | Buffer,
   signatureHeader: string | null,
+  configuredSecrets = process.env.META_APP_SECRET,
 ): SignatureCheckResult {
-  const secrets = parseAppSecrets(process.env.META_APP_SECRET)
+  const secrets = parseAppSecrets(configuredSecrets)
   if (secrets.length === 0) {
     console.error(
       '[webhook] META_APP_SECRET is not set — rejecting request. ' +
@@ -113,8 +114,9 @@ export function verifyMetaWebhookSignatureDetailed(
 export function verifyMetaWebhookSignature(
   rawBody: string | Buffer,
   signatureHeader: string | null,
+  configuredSecrets?: string,
 ): boolean {
-  return verifyMetaWebhookSignatureDetailed(rawBody, signatureHeader).valid
+  return verifyMetaWebhookSignatureDetailed(rawBody, signatureHeader, configuredSecrets).valid
 }
 
 /**

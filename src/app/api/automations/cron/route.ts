@@ -1,5 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
-import { NextResponse } from 'next/server'
+import { after, NextResponse } from 'next/server'
+import { drainLeadJobs } from '@/lib/meta-suite/leads'
+import { drainSocialJobs } from '@/lib/meta-suite/social-events'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
 import { resumePendingExecution } from '@/lib/automations/engine'
 import type { AutomationContext } from '@/lib/automations/engine'
@@ -31,6 +33,12 @@ export async function GET(request: Request) {
   }
 
   const admin = supabaseAdmin()
+  after(async () => {
+    const results = await Promise.allSettled([drainLeadJobs(admin), drainSocialJobs(admin)])
+    if (results.some((result) => result.status === 'rejected')) {
+      console.error('[meta-webhook] retry queue failed')
+    }
+  })
   const { data: due, error } = await admin
     .from('automation_pending_executions')
     .select('*')

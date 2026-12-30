@@ -117,6 +117,8 @@ const navItems: NavItem[] = [
   { href: "/payments", label: "Payments", icon: CreditCard, beta: true },
   { href: "/bookings", label: "Bookings", icon: Calendar, chip: "Plan" },
   { href: "/growth-tools", label: "Growth Tools", icon: Sparkles, beta: true },
+  { href: "/social", label: "Social (FB/IG)", icon: Sparkles, beta: true },
+  { href: "/ads", label: "Meta Ads", icon: BarChart3, beta: true },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
 
