@@ -277,6 +277,11 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /**
+   * Origin of the message for WhatsApp Coexistence rendering.
+   * Defaults to 'cloud_api' for existing rows.
+   */
+  source?: 'cloud_api' | 'mobile_app_echo' | 'history_sync';
 }
 
 export type ReactionActor = 'customer' | 'agent';
@@ -317,6 +322,18 @@ export interface WhatsAppConfig {
    * inbound attachments expire. Migration 039.
    */
   mirror_inbound_media?: boolean;
+  /** WhatsApp Cloud API Coexistence fields (migration 202612290001). */
+  connection_mode?: 'standard' | 'coexistence';
+  is_on_biz_app?: boolean;
+  business_portfolio_id?: string | null;
+  coexistence_status?: 'not_started' | 'pending' | 'connected' | 'syncing' | 'error' | 'disconnected';
+  history_sync_status?: 'not_requested' | 'requested' | 'in_progress' | 'completed' | 'declined' | 'failed';
+  history_sync_progress?: number;
+  contacts_sync_status?: 'not_requested' | 'requested' | 'completed' | 'failed';
+  smb_sync_requested_at?: string | null;
+  smb_sync_deadline_at?: string | null;
+  last_echo_at?: string | null;
+  coexistence_error?: string | null;
 }
 
 // Raw Meta status enum. We persist this verbatim from Meta (sync + webhook)

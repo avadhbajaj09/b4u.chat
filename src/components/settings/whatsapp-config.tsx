@@ -24,6 +24,7 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
+import { Badge } from '@/components/ui/badge';
 import { SettingsPanelHead } from './settings-panel-head';
 import {
   Accordion,
@@ -661,6 +662,101 @@ export function WhatsAppConfig() {
             overview={accountOverview}
             onRefresh={() => accountId && fetchConfig(accountId)}
           />
+        )}
+
+        {/* Coexistence Status & 24h Sync Card */}
+        {config && (config.connection_mode === 'coexistence' || config.is_on_biz_app) && (
+          <Card className="border-emerald-500/30 bg-emerald-500/5">
+            <CardContent className="pt-5 pb-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+                    Coexistence Active
+                  </Badge>
+                  <span className="text-sm font-semibold text-foreground">
+                    WhatsApp Business App Linked
+                  </span>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  Status: {config.coexistence_status ?? 'connected'}
+                </span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <p className="text-muted-foreground">Contacts Sync</p>
+                  <p className="font-semibold capitalize mt-0.5">
+                    {(config.contacts_sync_status ?? 'not_requested').replace('_', ' ')}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <p className="text-muted-foreground">History Sync</p>
+                  <p className="font-semibold capitalize mt-0.5">
+                    {(config.history_sync_status ?? 'not_requested').replace('_', ' ')}
+                    {typeof config.history_sync_progress === 'number' && config.history_sync_progress > 0
+                      ? ` (${config.history_sync_progress}%)`
+                      : ''}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-background/60 p-2.5">
+                  <p className="text-muted-foreground">Last Mobile Echo</p>
+                  <p className="font-semibold mt-0.5">
+                    {config.last_echo_at
+                      ? new Date(config.last_echo_at).toLocaleString()
+                      : 'Waiting for app message'}
+                  </p>
+                </div>
+              </div>
+              {config.coexistence_error && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  {config.coexistence_error}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const res = await fetch('/api/whatsapp/coexistence/sync', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ sync_type: 'smb_app_state_sync' }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      toast.error(data.error || 'Contact sync failed');
+                    } else {
+                      toast.success('Contact sync requested from Meta');
+                      if (accountId) fetchConfig(accountId);
+                    }
+                  }}
+                >
+                  Sync Contacts
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    const res = await fetch('/api/whatsapp/coexistence/sync', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ sync_type: 'history' }),
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                      toast.error(data.error || 'History sync failed');
+                    } else {
+                      toast.success('Chat history sync requested from Meta');
+                      if (accountId) fetchConfig(accountId);
+                    }
+                  }}
+                >
+                  Sync Chat History
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* 1-Click Embedded Signup Banner */}

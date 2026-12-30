@@ -131,11 +131,39 @@ export async function GET() {
       )
     }
 
-    const { data: config, error: configError } = await supabase
+    let { data: config, error: configError } = await supabase
       .from('whatsapp_config')
-      .select('phone_number_id, waba_id, access_token, status, registered_at')
+      .select(
+        'phone_number_id, waba_id, access_token, status, registered_at, connection_mode, is_on_biz_app, business_portfolio_id, coexistence_status, history_sync_status, history_sync_progress, contacts_sync_status, smb_sync_requested_at, smb_sync_deadline_at, last_echo_at, coexistence_error',
+      )
       .eq('account_id', accountId)
       .maybeSingle()
+
+    // Graceful fallback if deployed before migration 202612290001 runs
+    if (configError && /does not exist|schema cache/i.test(configError.message ?? '')) {
+      const legacy = await supabase
+        .from('whatsapp_config')
+        .select('phone_number_id, waba_id, access_token, status, registered_at')
+        .eq('account_id', accountId)
+        .maybeSingle()
+      config = legacy.data
+        ? ({
+            ...legacy.data,
+            connection_mode: 'standard',
+            is_on_biz_app: false,
+            business_portfolio_id: null,
+            coexistence_status: 'not_started',
+            history_sync_status: 'not_requested',
+            history_sync_progress: 0,
+            contacts_sync_status: 'not_requested',
+            smb_sync_requested_at: null,
+            smb_sync_deadline_at: null,
+            last_echo_at: null,
+            coexistence_error: null,
+          } as typeof config)
+        : null
+      configError = legacy.error
+    }
 
     const { data: accountRow } = await supabase
       .from('accounts')
@@ -156,43 +184,33 @@ export async function GET() {
         {
           connected: false,
           reason: 'no_config',
-          meta_app_secret_configured: Boolean(
-            (process.env.META_APP_SECRET || 'f19608b367683fa9be3eaa3972d3f78b').trim()
-          ),
+          meta_app_secret_configured: Boolean(process.env.META_APP_SECRET?.trim()),
           message: 'No WhatsApp configuration saved yet. Fill in the form and click Save Configuration.',
         },
         { status: 200 }
       )
     }
 
-    // Try to decrypt the stored token with the current ENCRYPTION_KEY.
-    // If this fails, try candidate keys, and if all fail, fall back to META_SYSTEM_USER_TOKEN
+    // Decrypt the stored tenant token. Never silently overwrite a tenant's
+    // saved token with META_SYSTEM_USER_TOKEN on decryption failure, because
+    // a server token may lack asset access for this tenant's WABA/phone and
+    // mask the underlying ENCRYPTION_KEY mismatch.
     let accessToken: string
     try {
       accessToken = decrypt(config.access_token)
     } catch (err) {
-      if (process.env.META_SYSTEM_USER_TOKEN) {
-        console.warn('[whatsapp/config GET] Token decryption failed, auto-healing with META_SYSTEM_USER_TOKEN')
-        accessToken = process.env.META_SYSTEM_USER_TOKEN.trim()
-        try {
-          const reencrypted = encrypt(accessToken)
-          await supabaseAdmin().from('whatsapp_config').update({ access_token: reencrypted }).eq('account_id', accountId)
-        } catch (healErr) {
-          console.warn('[whatsapp/config GET] Auto-heal token save error:', healErr)
-        }
-      } else {
-        console.error('[whatsapp/config GET] Token decryption failed:', err)
-        return NextResponse.json(
-          {
-            connected: false,
-            reason: 'token_corrupted',
-            needs_reset: true,
-            message:
-              'The stored access token cannot be decrypted with the current ENCRYPTION_KEY. This usually means the key changed, or it differs between environments (local vs Hostinger vs Vercel). Click "Reset Configuration" below, then re-save.',
-          },
-          { status: 200 }
-        )
-      }
+      console.error('[whatsapp/config GET] Token decryption failed:', err)
+      return NextResponse.json(
+        {
+          connected: false,
+          reason: 'token_corrupted',
+          needs_reset: true,
+          meta_app_secret_configured: Boolean(process.env.META_APP_SECRET?.trim()),
+          message:
+            'The stored access token cannot be decrypted with the current ENCRYPTION_KEY. This usually means the key changed, or it differs between environments (local vs Hostinger vs Vercel). Click "Reset Configuration" below, then re-save.',
+        },
+        { status: 200 }
+      )
     }
 
     // Validate credentials against Meta
@@ -261,9 +279,23 @@ export async function GET() {
 
     return NextResponse.json({
       connected: true,
+      meta_app_secret_configured: Boolean(process.env.META_APP_SECRET?.trim()),
       phone_info: phoneInfo,
       waba_subscription: wabaSubscription,
       account_overview: accountOverview,
+      coexistence: {
+        connection_mode: config.connection_mode ?? 'standard',
+        is_on_biz_app: Boolean(config.is_on_biz_app),
+        business_portfolio_id: config.business_portfolio_id ?? null,
+        coexistence_status: config.coexistence_status ?? 'not_started',
+        history_sync_status: config.history_sync_status ?? 'not_requested',
+        history_sync_progress: Number(config.history_sync_progress ?? 0),
+        contacts_sync_status: config.contacts_sync_status ?? 'not_requested',
+        smb_sync_requested_at: config.smb_sync_requested_at ?? null,
+        smb_sync_deadline_at: config.smb_sync_deadline_at ?? null,
+        last_echo_at: config.last_echo_at ?? null,
+        coexistence_error: config.coexistence_error ?? null,
+      },
     })
   } catch (error) {
     console.error('Error in WhatsApp config GET:', error)
@@ -494,8 +526,19 @@ export async function POST(request: Request) {
     let registrationMeta: ReturnType<typeof metaErrorPayload> | null = null
     let registrationSkipped = false
 
-    const needsRegistration = !sameNumber || (typeof pin === 'string' && pin.length > 0)
-    if (needsRegistration) {
+    // Check whether this number is onboarded in WhatsApp Business App Coexistence mode.
+    // Meta explicitly skips POST /{phone_number_id}/register for Coexistence numbers.
+    const livePhoneMeta = await getPhoneWebhookConfiguration({
+      phoneNumberId: phone_number_id,
+      accessToken: access_token,
+    }).catch(() => null)
+    const detectedCoexistence = Boolean(livePhoneMeta?.isOnBizApp)
+
+    const needsRegistration =
+      !detectedCoexistence && (!sameNumber || (typeof pin === 'string' && pin.length > 0))
+    if (detectedCoexistence) {
+      registrationSkipped = true
+    } else if (needsRegistration) {
       if (!pin) {
         // Leave registered_at NULL when PIN is omitted so the UI never
         // falsely claims inbound webhooks are registered via /register.
@@ -587,6 +630,13 @@ export async function POST(request: Request) {
       registered_at: registrationError ? null : registeredAt,
       subscribed_apps_at: subscribedAppsAt ?? null,
       last_registration_error: registrationError,
+      ...(detectedCoexistence
+        ? {
+            connection_mode: 'coexistence',
+            is_on_biz_app: true,
+            coexistence_status: registrationError ? 'error' : 'connected',
+          }
+        : {}),
       updated_at: new Date().toISOString(),
     }
 

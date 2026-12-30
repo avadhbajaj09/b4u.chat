@@ -329,6 +329,7 @@ export interface PhoneWebhookConfigInfo {
   qualityRating: string | null
   platformType: string | null
   phoneStatus: string | null
+  isOnBizApp?: boolean | null
   overrideCallbackUri: string | null
   application: string | null
 }
@@ -343,7 +344,7 @@ export async function getPhoneWebhookConfiguration(args: {
   accessToken: string
 }): Promise<PhoneWebhookConfigInfo | null> {
   const url =
-    `${META_API_BASE}/${args.phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating,platform_type,status,webhook_configuration`
+    `${META_API_BASE}/${args.phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating,platform_type,status,is_on_biz_app,webhook_configuration`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${args.accessToken}` },
   })
@@ -357,6 +358,7 @@ export async function getPhoneWebhookConfiguration(args: {
     quality_rating?: string
     platform_type?: string
     status?: string
+    is_on_biz_app?: boolean
     webhook_configuration?: {
       override_callback_uri?: string
       application?: string
@@ -369,8 +371,54 @@ export async function getPhoneWebhookConfiguration(args: {
     qualityRating: data.quality_rating ?? null,
     platformType: data.platform_type ?? null,
     phoneStatus: data.status ?? null,
+    isOnBizApp: typeof data.is_on_biz_app === 'boolean' ? data.is_on_biz_app : null,
     overrideCallbackUri: data.webhook_configuration?.override_callback_uri ?? null,
     application: data.webhook_configuration?.application ?? null,
+  }
+}
+
+export interface TriggerSmbAppDataSyncArgs {
+  phoneNumberId: string
+  accessToken: string
+  syncType: 'smb_app_state_sync' | 'history'
+}
+
+export interface TriggerSmbAppDataSyncResult {
+  requestId: string | null
+  messagingProduct: string
+}
+
+/**
+ * Initiates a one-time Coexistence data synchronization from the WhatsApp
+ * Business mobile app (`smb_app_state_sync` for contacts, or `history` for
+ * up to 180 days of 1:1 chat history). Must be called within 24 hours of
+ * completing Coexistence Embedded Signup.
+ */
+export async function triggerSmbAppDataSync(
+  args: TriggerSmbAppDataSyncArgs,
+): Promise<TriggerSmbAppDataSyncResult> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}/smb_app_data`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${args.accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      sync_type: args.syncType,
+    }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta smb_app_data sync error: ${response.status}`)
+  }
+  const data = (await response.json().catch(() => ({}))) as {
+    request_id?: string
+    messaging_product?: string
+  }
+  return {
+    requestId: data.request_id ?? null,
+    messagingProduct: data.messaging_product ?? 'whatsapp',
   }
 }
 

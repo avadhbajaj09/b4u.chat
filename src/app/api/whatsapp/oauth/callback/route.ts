@@ -1,13 +1,20 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { createClient as createAdminClient, type SupabaseClient } from '@supabase/supabase-js';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   clearPhoneWebhookOverride,
   getPhoneWebhookConfiguration,
   getSubscribedApps,
   subscribeWabaToApp,
+  triggerSmbAppDataSync,
 } from '@/lib/whatsapp/meta-api';
+import {
+  buildSmbSyncDeadline,
+  explainCoexistenceError,
+  isWithinSmbSyncWindow,
+  type WhatsAppOnboardingMode,
+} from '@/lib/whatsapp/coexistence';
 import { appSubscriptionState } from '@/lib/whatsapp/waba-pairing';
 import {
   getCanonicalOAuthCallbackUrl,
@@ -15,13 +22,17 @@ import {
   getCanonicalProductionOrigin,
   isCanonicalWebhookUri,
 } from '@/lib/whatsapp/canonical-domain';
+import { timingSafeEqual } from 'node:crypto';
+import { cookies } from 'next/headers';
 
 export const dynamic = 'force-dynamic';
+
+const OAUTH_STATE_COOKIE = 'b4u_wa_oauth_state';
 
 function getAdminClient() {
   return createAdminClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   );
 }
 
@@ -64,11 +75,35 @@ interface PhoneNumbersResponse {
     verified_name?: string;
     display_phone_number?: string;
     quality_rating?: string;
+    is_on_biz_app?: boolean;
   }>;
 }
 
-function renderAuthResultHtml(options: { success: boolean; message: string; error?: string }) {
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function statesMatch(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function renderAuthResultHtml(options: {
+  success: boolean;
+  message: string;
+  error?: string;
+  targetOrigin?: string;
+}) {
   const { success, message, error } = options;
+  const targetOrigin = options.targetOrigin || SITE_URL;
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -156,10 +191,10 @@ function renderAuthResultHtml(options: { success: boolean; message: string; erro
   <div class="card">
     <div class="badge">${success ? '✓' : '✕'}</div>
     <h2>${success ? 'WhatsApp Connected!' : 'Connection Incomplete'}</h2>
-    <p>${message}</p>
+    <p>${escapeHtml(message)}</p>
     ${
       error
-        ? `<div class="error-box"><strong>Details:</strong> ${error}</div>`
+        ? `<div class="error-box"><strong>Details:</strong> ${escapeHtml(error)}</div>`
         : ''
     }
     <button onclick="window.close()" class="btn">Close This Window</button>
@@ -171,7 +206,7 @@ function renderAuthResultHtml(options: { success: boolean; message: string; erro
           type: '${success ? 'WA_EMBEDDED_SIGNUP_SUCCESS' : 'WA_EMBEDDED_SIGNUP_ERROR'}',
           connected: ${success},
           error: ${JSON.stringify(error || null)}
-        }, '*');
+        }, ${JSON.stringify(targetOrigin)});
         if (${success}) {
           setTimeout(() => window.close(), 1500);
         }
@@ -192,15 +227,29 @@ function renderAuthResultHtml(options: { success: boolean; message: string; erro
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
+  const state = searchParams.get('state');
   const error = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
+  const errorCode = searchParams.get('error_code');
 
   if (error || !code) {
-    console.error('[OAuth Callback GET] Error from Meta:', error, errorDescription);
+    const guide = explainCoexistenceError(errorCode, errorDescription || error);
+    console.error('[OAuth Callback GET] Error from Meta:', errorCode, error);
     return renderAuthResultHtml({
       success: false,
-      message: errorDescription || error || 'Missing authorization code from Meta',
-      error: errorDescription || error || 'Missing code',
+      message: guide?.title || errorDescription || error || 'Missing authorization code from Meta',
+      error: guide?.summary || errorDescription || error || 'Missing code',
+    });
+  }
+
+  // Verify CSRF state when the redirect-dialog fallback initiated the flow with a state cookie.
+  const cookieStore = await cookies();
+  const expectedState = cookieStore.get(OAUTH_STATE_COOKIE)?.value;
+  if (expectedState && !statesMatch(expectedState, state)) {
+    return renderAuthResultHtml({
+      success: false,
+      message: 'OAuth state mismatch. Please restart the connection from B4U.chat.',
+      error: 'Invalid CSRF state parameter',
     });
   }
 
@@ -210,12 +259,10 @@ export async function GET(request: Request) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    // If user is not signed in, redirect them to login with a continuation
-    const returnUrl = `/api/whatsapp/oauth/callback?code=${encodeURIComponent(code)}`;
+    const returnUrl = `/api/whatsapp/oauth/callback?code=${encodeURIComponent(code)}${state ? `&state=${encodeURIComponent(state)}` : ''}`;
     return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(returnUrl)}`, SITE_URL));
   }
 
-  // Resolve account_id from profiles
   const { data: profile } = await supabase
     .from('profiles')
     .select('account_id')
@@ -238,6 +285,7 @@ export async function GET(request: Request) {
       userId: user.id,
       supabaseClient: supabase,
       redirectUri: REDIRECT_URI,
+      syncHistory: false,
     });
 
     if (!exchangeResult.success) {
@@ -248,13 +296,20 @@ export async function GET(request: Request) {
       });
     }
 
-    return renderAuthResultHtml({
+    const response = renderAuthResultHtml({
       success: true,
-      message: 'Your WhatsApp Business Account is now linked and ready to send messages!',
+      message:
+        exchangeResult.connectionMode === 'coexistence'
+          ? 'Your existing WhatsApp Business app is now linked via Coexistence!'
+          : 'Your WhatsApp Business Account is now linked and ready to send messages!',
     });
+    if (expectedState) {
+      response.cookies.delete(OAUTH_STATE_COOKIE);
+    }
+    return response;
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error during OAuth exchange';
-    console.error('[OAuth Callback GET] Unexpected failure:', err);
+    console.error('[OAuth Callback GET] Unexpected failure:', message);
     return renderAuthResultHtml({
       success: false,
       message,
@@ -285,30 +340,54 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = await request.json();
-    const { code, waba_id, phone_number_id } = body;
+    const body = (await request.json()) as {
+      code?: string;
+      waba_id?: string;
+      phone_number_id?: string;
+      business_portfolio_id?: string;
+      onboarding_mode?: WhatsAppOnboardingMode;
+      is_on_biz_app?: boolean;
+      sync_history?: boolean;
+    };
 
-    if (!code && !waba_id) {
-      return NextResponse.json({ error: 'Missing authorization code or WABA ID' }, { status: 400 });
+    if (!body.code && !body.waba_id) {
+      return NextResponse.json(
+        { error: 'Missing authorization code or WABA ID' },
+        { status: 400 },
+      );
     }
 
     const result = await completeOAuthOnboarding({
-      code,
+      code: body.code,
       accountId,
       userId: user.id,
       supabaseClient: supabase,
-      providedWabaId: waba_id,
-      providedPhoneNumberId: phone_number_id,
+      providedWabaId: body.waba_id,
+      providedPhoneNumberId: body.phone_number_id,
+      providedBusinessPortfolioId: body.business_portfolio_id,
+      requestedMode: body.onboarding_mode,
+      reportedIsOnBizApp: body.is_on_biz_app,
+      syncHistory: Boolean(body.sync_history),
     });
 
     if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json(
+        {
+          error: result.error,
+          troubleshooting: result.troubleshooting ?? null,
+        },
+        { status: 400 },
+      );
     }
 
     return NextResponse.json({
       success: true,
       waba_id: result.wabaId,
       phone_number_id: result.phoneNumberId,
+      connection_mode: result.connectionMode,
+      is_on_biz_app: result.isOnBizApp,
+      coexistence_status: result.coexistenceStatus,
+      smb_sync: result.smbSync ?? null,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'OAuth exchange failed';
@@ -318,8 +397,8 @@ export async function POST(request: Request) {
 
 async function exchangeCodeForToken(
   code: string,
-  preferredRedirectUri?: string
-): Promise<{ accessToken?: string; error?: string }> {
+  preferredRedirectUri?: string,
+): Promise<{ accessToken?: string; error?: string; errorCode?: number | null }> {
   const tryExchange = async (redirectUriParam?: string) => {
     const params = new URLSearchParams({
       client_id: META_APP_ID,
@@ -330,7 +409,9 @@ async function exchangeCodeForToken(
       params.set('redirect_uri', redirectUriParam);
     }
 
-    const res = await fetch(`https://graph.facebook.com/v22.0/oauth/access_token?${params.toString()}`);
+    const res = await fetch(
+      `https://graph.facebook.com/v21.0/oauth/access_token?${params.toString()}`,
+    );
     const data = (await res.json()) as TokenExchangeResponse;
     return { ok: res.ok, data };
   };
@@ -343,56 +424,57 @@ async function exchangeCodeForToken(
 
   // Attempt 2: With preferredRedirectUri or default REDIRECT_URI (standard for OAuth redirect dialog)
   const uriToTry = preferredRedirectUri || REDIRECT_URI;
-  console.warn(
-    '[OAuth Exchange] Attempt without redirect_uri failed:',
-    attempt1.data.error?.message,
-    'Trying with redirect_uri:',
-    uriToTry
-  );
   const attempt2 = await tryExchange(uriToTry);
   if (attempt2.ok && attempt2.data.access_token) {
     return { accessToken: attempt2.data.access_token };
   }
 
   // Attempt 3: With empty redirect_uri (needed by some Meta SDK configurations)
-  console.warn(
-    '[OAuth Exchange] Attempt with redirect_uri failed:',
-    attempt2.data.error?.message,
-    'Trying with empty redirect_uri...'
-  );
   const attempt3 = await tryExchange('');
   if (attempt3.ok && attempt3.data.access_token) {
     return { accessToken: attempt3.data.access_token };
   }
 
-  const errMsg =
-    attempt1.data.error?.message ||
-    attempt2.data.error?.message ||
-    attempt3.data.error?.message ||
-    'Failed to exchange authorization code with Meta';
-
-  console.error('[OAuth Exchange Error] All attempts failed:', {
-    attempt1: attempt1.data.error,
-    attempt2: attempt2.data.error,
-    attempt3: attempt3.data.error,
+  const primaryError =
+    attempt1.data.error || attempt2.data.error || attempt3.data.error;
+  console.error('[OAuth Exchange Error] Token exchange failed:', {
+    code: primaryError?.code ?? null,
+    type: primaryError?.type ?? null,
+    fbtrace_id: primaryError?.fbtrace_id ?? null,
   });
 
-  return { error: errMsg };
+  return {
+    error: primaryError?.message || 'Failed to exchange authorization code with Meta',
+    errorCode: primaryError?.code ?? null,
+  };
 }
 
 async function completeOAuthOnboarding(params: {
   code?: string;
   accountId: string;
   userId?: string;
-  supabaseClient?: any;
+  supabaseClient?: SupabaseClient;
   providedWabaId?: string;
   providedPhoneNumberId?: string;
+  providedBusinessPortfolioId?: string;
+  requestedMode?: WhatsAppOnboardingMode;
+  reportedIsOnBizApp?: boolean;
+  syncHistory?: boolean;
   redirectUri?: string;
 }): Promise<{
   success: boolean;
   error?: string;
+  troubleshooting?: ReturnType<typeof explainCoexistenceError>;
   wabaId?: string;
   phoneNumberId?: string;
+  connectionMode?: WhatsAppOnboardingMode;
+  isOnBizApp?: boolean;
+  coexistenceStatus?: string;
+  smbSync?: {
+    contacts: string;
+    history: string;
+    deadlineAt: string | null;
+  };
 }> {
   const {
     code,
@@ -401,6 +483,10 @@ async function completeOAuthOnboarding(params: {
     supabaseClient,
     providedWabaId,
     providedPhoneNumberId,
+    providedBusinessPortfolioId,
+    requestedMode,
+    reportedIsOnBizApp,
+    syncHistory = false,
     redirectUri,
   } = params;
 
@@ -408,18 +494,20 @@ async function completeOAuthOnboarding(params: {
 
   if (code) {
     if (!META_APP_ID || !META_APP_SECRET || !process.env.WHATSAPP_VERIFY_TOKEN?.trim()) {
-      console.error('[OAuth Onboarding] META_APP_SECRET is not set in server environment variables');
       return {
         success: false,
         error:
-          'Configure the Meta app ID, app secret and WhatsApp webhook verify token in the deployment.',
+          'Configure META_APP_ID, META_APP_SECRET, and WHATSAPP_VERIFY_TOKEN in the deployment environment.',
       };
     }
 
-    // 1. Exchange short-lived code for permanent access token
     const exchangeRes = await exchangeCodeForToken(code, redirectUri);
     if (!exchangeRes.accessToken) {
-      return { success: false, error: exchangeRes.error };
+      return {
+        success: false,
+        error: exchangeRes.error,
+        troubleshooting: explainCoexistenceError(exchangeRes.errorCode, exchangeRes.error),
+      };
     }
     accessToken = exchangeRes.accessToken;
   } else if (META_SYSTEM_USER_TOKEN) {
@@ -434,15 +522,18 @@ async function completeOAuthOnboarding(params: {
 
   // 2. Discover WABA ID if not provided directly
   let wabaId = providedWabaId;
-  if (!wabaId) {
-    const debugUrl = `https://graph.facebook.com/v22.0/debug_token?input_token=${accessToken}&access_token=${META_APP_ID}|${META_APP_SECRET}`;
+  if (!wabaId && META_APP_ID && META_APP_SECRET) {
+    const debugUrl =
+      `https://graph.facebook.com/v21.0/debug_token?input_token=${encodeURIComponent(accessToken)}` +
+      `&access_token=${encodeURIComponent(`${META_APP_ID}|${META_APP_SECRET}`)}`;
     const debugRes = await fetch(debugUrl);
     const debugData = (await debugRes.json()) as DebugTokenResponse;
 
     if (debugData.data?.granular_scopes) {
       for (const gs of debugData.data.granular_scopes) {
         if (
-          (gs.scope === 'whatsapp_business_management' || gs.scope === 'whatsapp_business_messaging') &&
+          (gs.scope === 'whatsapp_business_management' ||
+            gs.scope === 'whatsapp_business_messaging') &&
           gs.target_ids &&
           gs.target_ids.length > 0
         ) {
@@ -453,9 +544,10 @@ async function completeOAuthOnboarding(params: {
     }
 
     if (!wabaId) {
-      // Fallback: query /me/whatsapp_business_accounts
-      const meWabaRes = await fetch(`https://graph.facebook.com/v22.0/me/whatsapp_business_accounts?access_token=${accessToken}`);
-      const meWabaData = await meWabaRes.json();
+      const meWabaRes = await fetch(
+        `https://graph.facebook.com/v21.0/me/whatsapp_business_accounts?access_token=${encodeURIComponent(accessToken)}`,
+      );
+      const meWabaData = (await meWabaRes.json()) as { data?: Array<{ id: string }> };
       if (meWabaData.data && meWabaData.data.length > 0) {
         wabaId = meWabaData.data[0].id;
       }
@@ -463,24 +555,35 @@ async function completeOAuthOnboarding(params: {
   }
 
   if (!wabaId) {
-    return { success: false, error: 'Could not discover WhatsApp Business Account (WABA) from token' };
+    return {
+      success: false,
+      error: 'Could not discover WhatsApp Business Account (WABA) from token',
+    };
   }
 
   // 3. Discover Phone Number ID under this WABA if not provided
   let phoneNumberId = providedPhoneNumberId;
+  let phoneListIsOnBizApp: boolean | null = null;
   if (!phoneNumberId) {
     const phonesRes = await fetch(
-      `https://graph.facebook.com/v22.0/${wabaId}/phone_numbers?access_token=${accessToken}`
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(wabaId)}/phone_numbers?fields=id,verified_name,display_phone_number,quality_rating,is_on_biz_app&access_token=${encodeURIComponent(accessToken)}`,
     );
     const phonesData = (await phonesRes.json()) as PhoneNumbersResponse;
 
     if (phonesData.data && phonesData.data.length > 0) {
       phoneNumberId = phonesData.data[0].id;
+      phoneListIsOnBizApp =
+        typeof phonesData.data[0].is_on_biz_app === 'boolean'
+          ? phonesData.data[0].is_on_biz_app
+          : null;
     }
   }
 
   if (!phoneNumberId) {
-    return { success: false, error: 'No phone number found under the connected WhatsApp Business Account' };
+    return {
+      success: false,
+      error: 'No phone number found under the connected WhatsApp Business Account',
+    };
   }
 
   // 4. Subscribe the client's WABA to our Meta App (DO NOT swallow errors)
@@ -497,10 +600,10 @@ async function completeOAuthOnboarding(params: {
     }
   } catch (subErr) {
     onboardingWarning = `WABA webhook subscription failed: ${subErr instanceof Error ? subErr.message : String(subErr)}`;
-    console.error(`[OAuth Onboarding] WABA ${wabaId} subscription failed:`, subErr);
+    console.error(`[OAuth Onboarding] WABA ${wabaId} subscription failed:`, onboardingWarning);
   }
 
-  // Clear or verify Level 1 phone webhook override before marking inbound verified
+  // Check phone metadata + Level 1 webhook override + official is_on_biz_app flag
   let phoneWebhook = await getPhoneWebhookConfiguration({
     phoneNumberId,
     accessToken,
@@ -531,49 +634,120 @@ async function completeOAuthOnboarding(params: {
     onboardingWarning = `Phone has webhook_configuration override pointing to "${phoneWebhook.overrideCallbackUri}".`;
   }
 
-  // 5. Encrypt token and upsert into whatsapp_config table
+  const isOnBizApp = Boolean(
+    phoneWebhook?.isOnBizApp ?? phoneListIsOnBizApp ?? reportedIsOnBizApp,
+  );
+  const connectionMode: WhatsAppOnboardingMode =
+    isOnBizApp || requestedMode === 'coexistence' ? 'coexistence' : 'standard';
+
+  // Coexistence rule: NEVER call /{phone_number_id}/register on a Business App number.
+  // Standard Cloud API numbers remain registered via /register or Connection Health.
+  const nowIso = new Date().toISOString();
+  const subscriptionSucceeded = Boolean(subscribedAppsAt) && !onboardingWarning;
+  const smbSyncDeadlineAt =
+    connectionMode === 'coexistence' && subscriptionSucceeded
+      ? buildSmbSyncDeadline(nowIso)
+      : null;
+
+  // 5. Encrypt credentials before storing (never log or return tokens)
   const encryptedToken = encrypt(accessToken);
   const rawVerify = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
   const verifyToken = rawVerify ? encrypt(rawVerify) : null;
 
   const db = process.env.SUPABASE_SERVICE_ROLE_KEY ? getAdminClient() : supabaseClient;
   if (!db) {
-    console.error('[OAuth Onboarding] Neither admin client nor user supabase client available');
     return { success: false, error: 'Database connection client unavailable' };
   }
 
-  // Check if this phone number is claimed by another account (best-effort)
-  try {
-    const { data: claimed } = await db
-      .from('whatsapp_config')
-      .select('account_id')
-      .eq('phone_number_id', phoneNumberId)
-      .neq('account_id', accountId)
-      .maybeSingle();
+  // Enforce strict multi-tenant single ownership of phone_number_id
+  const { data: claimed } = await db
+    .from('whatsapp_config')
+    .select('account_id')
+    .eq('phone_number_id', phoneNumberId)
+    .neq('account_id', accountId)
+    .maybeSingle();
 
-    if (claimed) {
-      return {
-        success: false,
-        error: 'This WhatsApp phone number is already connected to another account on this system.',
-      };
-    }
-  } catch (claimErr) {
-    console.warn('[OAuth Onboarding] Claimed check notice:', claimErr);
+  if (claimed) {
+    return {
+      success: false,
+      error:
+        'This WhatsApp phone number is already connected to another account on this system.',
+    };
   }
 
-  const subscriptionSucceeded = Boolean(subscribedAppsAt) && !onboardingWarning;
-  const rowData: Record<string, any> = {
+  // 6. Trigger initial Coexistence one-time sync calls (within 24h window)
+  let contactsSyncStatus: 'not_requested' | 'requested' | 'failed' = 'not_requested';
+  let historySyncStatus: 'not_requested' | 'requested' | 'failed' = 'not_requested';
+  let coexistenceError: string | null = onboardingWarning;
+
+  if (
+    connectionMode === 'coexistence' &&
+    isOnBizApp &&
+    subscriptionSucceeded &&
+    isWithinSmbSyncWindow(smbSyncDeadlineAt, { isDeadline: true })
+  ) {
+    try {
+      await triggerSmbAppDataSync({
+        phoneNumberId,
+        accessToken,
+        syncType: 'smb_app_state_sync',
+      });
+      contactsSyncStatus = 'requested';
+    } catch (err) {
+      contactsSyncStatus = 'failed';
+      const msg = err instanceof Error ? err.message : 'Contact sync failed';
+      coexistenceError = coexistenceError ? `${coexistenceError}; ${msg}` : msg;
+    }
+
+    if (syncHistory) {
+      try {
+        await triggerSmbAppDataSync({
+          phoneNumberId,
+          accessToken,
+          syncType: 'history',
+        });
+        historySyncStatus = 'requested';
+      } catch (err) {
+        historySyncStatus = 'failed';
+        const msg = err instanceof Error ? err.message : 'History sync failed';
+        coexistenceError = coexistenceError ? `${coexistenceError}; ${msg}` : msg;
+      }
+    }
+  }
+
+  const coexistenceStatus =
+    connectionMode === 'coexistence'
+      ? subscriptionSucceeded
+        ? contactsSyncStatus === 'requested' || historySyncStatus === 'requested'
+          ? 'syncing'
+          : 'connected'
+        : 'error'
+      : 'not_started';
+
+  const rowData: Record<string, unknown> = {
     account_id: accountId,
     phone_number_id: phoneNumberId,
     waba_id: wabaId,
     access_token: encryptedToken,
     verify_token: verifyToken,
     status: subscriptionSucceeded ? 'connected' : 'disconnected',
-    registered_at: null, // Only stamped after /register or Connection Health verification passes
+    registered_at: null, // Standard numbers stamp after /register; Coexistence skips /register
     subscribed_apps_at: subscribedAppsAt,
     last_registration_error: onboardingWarning,
-    connected_at: subscriptionSucceeded ? new Date().toISOString() : null,
-    updated_at: new Date().toISOString(),
+    connected_at: subscriptionSucceeded ? nowIso : null,
+    connection_mode: connectionMode,
+    is_on_biz_app: isOnBizApp,
+    business_portfolio_id: providedBusinessPortfolioId ?? null,
+    coexistence_status: coexistenceStatus,
+    contacts_sync_status: contactsSyncStatus,
+    history_sync_status: historySyncStatus,
+    smb_sync_requested_at:
+      contactsSyncStatus === 'requested' || historySyncStatus === 'requested'
+        ? nowIso
+        : null,
+    smb_sync_deadline_at: smbSyncDeadlineAt,
+    coexistence_error: coexistenceError,
+    updated_at: nowIso,
   };
   if (userId) {
     rowData.user_id = userId;
@@ -584,18 +758,38 @@ async function completeOAuthOnboarding(params: {
     .upsert(rowData, { onConflict: 'account_id' });
 
   if (upsertErr) {
-    console.error('[OAuth Onboarding] DB Upsert error:', upsertErr);
-    return { success: false, error: `Failed to save configuration: ${upsertErr.message}` };
+    console.error('[OAuth Onboarding] DB Upsert error:', upsertErr.message);
+    return {
+      success: false,
+      error: `Failed to save configuration: ${upsertErr.message}`,
+    };
   }
 
   if (!subscriptionSucceeded) {
     return {
       success: false,
-      error: onboardingWarning || 'Failed to subscribe WABA webhooks during Embedded Signup.',
+      error:
+        onboardingWarning ||
+        'Failed to subscribe WABA webhooks during Embedded Signup.',
       wabaId,
       phoneNumberId,
+      connectionMode,
+      isOnBizApp,
+      coexistenceStatus,
     };
   }
 
-  return { success: true, wabaId, phoneNumberId };
+  return {
+    success: true,
+    wabaId,
+    phoneNumberId,
+    connectionMode,
+    isOnBizApp,
+    coexistenceStatus,
+    smbSync: {
+      contacts: contactsSyncStatus,
+      history: historySyncStatus,
+      deadlineAt: smbSyncDeadlineAt,
+    },
+  };
 }

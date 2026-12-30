@@ -46,6 +46,8 @@ export interface ConnectionHealthInput {
   lastOutboundAt: string | null;
   lastStatusAt: string | null;
   lastFailedReason: string | null;
+  /** True when the number runs in WhatsApp Business App Coexistence mode. */
+  isOnBizApp?: boolean;
   /** Optional clock override for deterministic unit tests. */
   now?: Date;
   /** Maximum age in days for lastInboundAt to prove active inbound traffic (default 7). */
@@ -326,7 +328,12 @@ export function evaluateWhatsAppConnectionHealth(
   if (inboundCheck.reason) {
     issues.push(inboundCheck.reason);
   }
-  const phoneNumberRegistered = Boolean(input.registeredAt);
+  const isCoexistence = Boolean(
+    input.isOnBizApp ?? input.phoneWebhookConfig?.isOnBizApp,
+  );
+  const phoneNumberRegistered =
+    Boolean(input.registeredAt) ||
+    (isCoexistence && input.phoneWebhookConfig?.platformType === 'CLOUD_API');
 
   // Determine overall granular status (never mark healthy solely because outgoing works!)
   let status: ConnectionHealthStatus;

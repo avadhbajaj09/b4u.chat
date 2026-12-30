@@ -285,4 +285,27 @@ describe('evaluateWhatsAppConnectionHealth', () => {
       }),
     ).toBe(false);
   });
+
+  it('treats Coexistence numbers (isOnBizApp=true, CLOUD_API) as registered without /register', () => {
+    const result = evaluateWhatsAppConnectionHealth(
+      healthyInput({
+        registeredAt: null,
+        isOnBizApp: true,
+        phoneWebhookConfig: {
+          id: '123456',
+          displayPhoneNumber: '+91 94795 12228',
+          verifiedName: 'Test Coexistence',
+          qualityRating: 'GREEN',
+          platformType: 'CLOUD_API',
+          phoneStatus: 'CONNECTED',
+          isOnBizApp: true,
+          overrideCallbackUri: null,
+          application: null,
+        },
+      }),
+    );
+    expect(result.checks.phoneNumberRegistered).toBe(true);
+    expect(result.status).toBe('healthy');
+    expect(result.onboardingStage).toBe('fully_operational');
+  });
 });
