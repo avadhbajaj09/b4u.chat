@@ -27,6 +27,19 @@ describe('buildMetaSuiteOAuthUrl', () => {
     expect(scopes).toContain('leads_retrieval');
   });
 
+  it('uses the saved Business Login configuration without a scope list', () => {
+    const url = new URL(buildMetaSuiteOAuthUrl({
+      appId: 'app-1',
+      redirectUri: 'https://b4u.chat/api/meta/oauth/callback',
+      state: 'csrf-1',
+      configurationId: '1865016551443750',
+    }));
+    expect(url.searchParams.get('config_id')).toBe('1865016551443750');
+    expect(url.searchParams.get('response_type')).toBe('code');
+    expect(url.searchParams.get('override_default_response_type')).toBe('true');
+    expect(url.searchParams.has('scope')).toBe(false);
+  });
+
   it('omits ads scopes when includeAds=false', () => {
     const url = new URL(
       buildMetaSuiteOAuthUrl({

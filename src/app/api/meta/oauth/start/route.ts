@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, UnauthorizedError } from '@/lib/auth/account';
 import { getCanonicalProductionOrigin } from '@/lib/whatsapp/canonical-domain';
 import { buildMetaSuiteOAuthUrl } from '@/lib/meta-suite/social';
-import { getMetaApp, grantCookieOptions, OAUTH_GRANT, OAUTH_STATE } from '@/lib/meta-suite/oauth';
+import { getMetaApp, getMetaLoginConfiguration, grantCookieOptions, OAUTH_GRANT, OAUTH_STATE } from '@/lib/meta-suite/oauth';
 
 export async function GET(request: Request) {
   const origin = getCanonicalProductionOrigin();
@@ -20,6 +20,7 @@ export async function GET(request: Request) {
       redirectUri: `${origin}/api/meta/oauth/callback`,
       state: nonce,
       includeAds,
+      configurationId: getMetaLoginConfiguration(app.id, includeAds),
     });
     const response = NextResponse.redirect(authUrl);
     response.cookies.delete(OAUTH_GRANT);

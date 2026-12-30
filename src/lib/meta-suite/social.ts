@@ -42,6 +42,7 @@ export function buildMetaSuiteOAuthUrl(args: {
   redirectUri: string;
   state: string;
   includeAds?: boolean;
+  configurationId?: string;
   graphVersion?: string;
 }): string {
   const version = args.graphVersion || META_SUITE_GRAPH_VERSION;
@@ -54,7 +55,9 @@ export function buildMetaSuiteOAuthUrl(args: {
     redirect_uri: args.redirectUri,
     state: args.state,
     response_type: 'code',
-    scope: scopes.join(','),
+    ...(args.configurationId
+      ? { config_id: args.configurationId, override_default_response_type: 'true' }
+      : { scope: scopes.join(',') }),
   });
 
   return `https://www.facebook.com/${version}/dialog/oauth?${params.toString()}`;

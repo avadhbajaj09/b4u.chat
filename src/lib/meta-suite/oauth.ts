@@ -27,6 +27,20 @@ export function getMetaApp() {
   };
 }
 
+const productionSocialAppId = '1543169234022851';
+const productionSocialConfigurationId = '1865016551443750';
+
+export function getMetaLoginConfiguration(appId: string, includeAds: boolean) {
+  const configured = includeAds
+    ? process.env.META_SOCIAL_ADS_LOGIN_CONFIG_ID
+    : process.env.META_SOCIAL_LOGIN_CONFIG_ID;
+  if (configured?.trim()) return configured.trim();
+
+  return appId === productionSocialAppId && !includeAds
+    ? productionSocialConfigurationId
+    : undefined;
+}
+
 export async function readMetaGrant(accountId: string, userId: string): Promise<MetaOAuthGrant | null> {
   const value = (await cookies()).get(OAUTH_GRANT)?.value;
   if (!value) return null;
