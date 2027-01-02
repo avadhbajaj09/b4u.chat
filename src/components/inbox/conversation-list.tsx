@@ -107,7 +107,8 @@ export function ConversationList({
       }
 
       const { data, error } = await query
-        .order("last_message_at", { ascending: false });
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false });
 
       if (cancelled) return;
 
@@ -206,7 +207,23 @@ export function ConversationList({
       result = result.filter((c) => c.assigned_agent_id === user?.id);
     }
 
-    return result;
+    // Always keep chats with actual messages on top (newest first) and
+    // empty "No messages yet" threads (`last_message_at == null`) at the bottom,
+    // including after realtime message/conversation updates.
+    return [...result].sort((a, b) => {
+      const aHasMsg = Boolean(a.last_message_at);
+      const bHasMsg = Boolean(b.last_message_at);
+      if (aHasMsg !== bHasMsg) return aHasMsg ? -1 : 1;
+      if (a.last_message_at && b.last_message_at) {
+        const diff =
+          new Date(b.last_message_at).getTime() -
+          new Date(a.last_message_at).getTime();
+        if (diff !== 0) return diff;
+      }
+      const aCreated = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const bCreated = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return bCreated - aCreated;
+    });
   }, [conversations, filter, search, selectedTagIds, selectedCompany, mainTab, user?.id]);
 
   const toggleTag = useCallback((id: string) => {
