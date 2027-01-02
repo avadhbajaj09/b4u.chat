@@ -222,6 +222,16 @@ export function ConversationList({
 
   const hasContactFilters = selectedTagIds.length > 0 || selectedCompany !== null;
 
+  const tabCounts = useMemo(() => {
+    let activeCount = 0;
+    let myCount = 0;
+    for (const c of conversations) {
+      if (c.status === 'open' || c.status === 'pending') activeCount += 1;
+      if (user?.id && c.assigned_agent_id === user.id) myCount += 1;
+    }
+    return { all: conversations.length, active: activeCount, my: myCount };
+  }, [conversations, user?.id]);
+
   const handleSearchChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setSearch(e.target.value);
@@ -295,46 +305,58 @@ export function ConversationList({
           </DropdownMenu>
         </div>
 
-        {/* SandeshAI Pill Tabs */}
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/60 p-1">
+        {/* Inbox View Tabs (All / Active / My Chats) */}
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/80 p-1">
           <button
             type="button"
             onClick={() => setMainTab('all')}
+            aria-pressed={mainTab === 'all'}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-all",
+              "flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap",
               mainTab === 'all'
-                ? "bg-card text-primary shadow-xs"
+                ? "bg-card text-foreground shadow-sm ring-1 ring-border"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <MessageSquare className="size-3 text-primary" />
+            <MessageSquare className="size-3 shrink-0 text-primary" />
             <span>All</span>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {tabCounts.all}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setMainTab('active')}
+            aria-pressed={mainTab === 'active'}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-all",
+              "flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap",
               mainTab === 'active'
-                ? "bg-card text-primary shadow-xs"
+                ? "bg-card text-foreground shadow-sm ring-1 ring-border"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <Zap className="size-3 text-amber-500" />
+            <Zap className="size-3 shrink-0 text-amber-500" />
             <span>Active</span>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {tabCounts.active}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => setMainTab('my')}
+            aria-pressed={mainTab === 'my'}
             className={cn(
-              "flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition-all",
+              "flex items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-xs font-semibold transition-all whitespace-nowrap",
               mainTab === 'my'
-                ? "bg-card text-primary shadow-xs"
+                ? "bg-card text-foreground shadow-sm ring-1 ring-border"
                 : "text-muted-foreground hover:text-foreground"
             )}
           >
-            <User className="size-3 text-indigo-500" />
-            <span>My Chats</span>
+            <User className="size-3 shrink-0 text-indigo-500" />
+            <span>My</span>
+            <span className="text-[10px] font-medium text-muted-foreground">
+              {tabCounts.my}
+            </span>
           </button>
         </div>
 
@@ -483,10 +505,27 @@ export function ConversationList({
             <div className="flex size-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground mb-3">
               <MessageSquare className="size-6" />
             </div>
-            <p className="text-sm font-semibold text-foreground">No chats found</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Try adjusting your search or filters
+            <p className="text-sm font-semibold text-foreground">
+              {mainTab === 'my'
+                ? 'No chats assigned to you'
+                : mainTab === 'active'
+                  ? 'No active chats'
+                  : 'No chats found'}
             </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {mainTab === 'my'
+                ? 'Assign a chat to yourself from the thread header to see it here.'
+                : 'Try adjusting your search or filters.'}
+            </p>
+            {mainTab !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setMainTab('all')}
+                className="mt-3 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              >
+                View all chats ({tabCounts.all})
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col">

@@ -634,11 +634,20 @@ async function completeOAuthOnboarding(params: {
     onboardingWarning = `Phone has webhook_configuration override pointing to "${phoneWebhook.overrideCallbackUri}".`;
   }
 
-  const isOnBizApp = Boolean(
-    phoneWebhook?.isOnBizApp ?? phoneListIsOnBizApp ?? reportedIsOnBizApp,
-  );
+  // Only treat as Coexistence when Meta confirms `is_on_biz_app === true`
+  // (or when Meta omits the field and the user explicitly requested Coexistence).
+  // Fresh/non-app numbers MUST run standard Cloud API mode so `/register` is not skipped.
+  const metaReportedOnBizApp =
+    typeof phoneWebhook?.isOnBizApp === 'boolean'
+      ? phoneWebhook.isOnBizApp
+      : phoneListIsOnBizApp;
+  const isOnBizApp = Boolean(metaReportedOnBizApp ?? reportedIsOnBizApp);
   const connectionMode: WhatsAppOnboardingMode =
-    isOnBizApp || requestedMode === 'coexistence' ? 'coexistence' : 'standard';
+    metaReportedOnBizApp === false
+      ? 'standard'
+      : isOnBizApp || requestedMode === 'coexistence'
+        ? 'coexistence'
+        : 'standard';
 
   // Coexistence rule: NEVER call /{phone_number_id}/register on a Business App number.
   // Standard Cloud API numbers remain registered via /register or Connection Health.

@@ -49,7 +49,7 @@ export const DEFAULT_RATES: WalletRates = {
   serviceRate: 0.30,
   authRate: 0.40,
   upiId: process.env.NEXT_PUBLIC_BUSINESS_UPI_ID || '',
-  upiName: process.env.NEXT_PUBLIC_BUSINESS_NAME || 'SandeshAI',
+  upiName: process.env.NEXT_PUBLIC_BUSINESS_NAME || 'B4U.chat',
 }
 
 /**

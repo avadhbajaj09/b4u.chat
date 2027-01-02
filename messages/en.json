@@ -1712,6 +1712,7 @@
       "templates": "Templates",
       "quick-replies": "Quick replies",
       "fields": "Fields & tags",
+      "exclusions": "DND / Exclusions",
       "deals": "Deals & currency",
       "members": "Team members",
       "api": "API keys"
