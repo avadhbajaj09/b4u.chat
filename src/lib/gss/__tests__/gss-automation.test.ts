@@ -659,4 +659,104 @@ describe('Phase 23–29: Compliance, Tenant Isolation, Opt-Outs, Timeouts & Reco
       shouldRouteInboundToGss({ state: null, text: 'रजिस्ट्रेशन करें' }),
     ).toBe(false);
   });
+
+  it('starts greetings with Gokuldas Education Society and 2 visible school buttons, then branches into separate GPS and GSS flows', async () => {
+    expect(shouldRouteInboundToGss({ state: null, text: 'Hey' })).toBe(true);
+    expect(shouldRouteInboundToGss({ state: null, text: 'नमस्ते' })).toBe(true);
+    expect(
+      shouldRouteInboundToGss({ state: null, text: '', payloadId: 'ges_school_gps' }),
+    ).toBe(true);
+
+    // 1. Existing Hindi contact sends "Hey" → visible 2-button Society selector (not a list menu)
+    const hiState = {
+      ...createInitialGssState(ACCOUNT_ID, CONTACT_ID),
+      preferredLanguage: 'hi' as const,
+      campaignMember: true,
+    };
+    const greetHi = await processGssTurn({
+      state: hiState,
+      examConfig: baseExamConfig(),
+      text: 'Hey',
+      inboundMessageId: 'w-ges-greet-hi',
+    });
+    expect(greetHi.outbound).toHaveLength(1);
+    expect(greetHi.outbound[0].kind).toBe('buttons');
+    expect(greetHi.outbound[0].body).toContain('गोकुलदास एजुकेशन सोसाइटी');
+    expect(greetHi.outbound[0].buttons).toHaveLength(2);
+    expect(greetHi.outbound[0].buttons?.[0].id).toBe('ges_school_gps');
+    expect(greetHi.outbound[0].buttons?.[1].id).toBe('ges_school_gss');
+    for (const btn of greetHi.outbound[0].buttons ?? []) {
+      expect(btn.title.length).toBeLessThanOrEqual(20);
+    }
+
+    // 2. Fresh English contact sends "Hey" → English visible 2-button Society selector
+    const greetEn = await processGssTurn({
+      state: createInitialGssState(ACCOUNT_ID, CONTACT_ID),
+      examConfig: baseExamConfig(),
+      text: 'Hey',
+      inboundMessageId: 'w-ges-greet-en',
+    });
+    expect(greetEn.outbound[0].kind).toBe('buttons');
+    expect(greetEn.outbound[0].body).toContain('Gokuldas Education Society');
+    expect(greetEn.outbound[0].buttons?.map((b) => b.id)).toEqual([
+      'ges_school_gps',
+      'ges_school_gss',
+    ]);
+    for (const btn of greetEn.outbound[0].buttons ?? []) {
+      expect(btn.title.length).toBeLessThanOrEqual(20);
+    }
+
+    // 3. Selecting Gokuldas Public School enters separate GPS flow
+    const gpsMenu = await processGssTurn({
+      state: greetHi.nextState,
+      examConfig: baseExamConfig(),
+      text: 'गोकुलदास पब्लिक',
+      payloadId: 'ges_school_gps',
+      inboundMessageId: 'w-ges-gps-1',
+    });
+    expect(gpsMenu.nextState.currentModule).toBe('gps_public_school');
+    expect(gpsMenu.outbound[0].kind).toBe('list');
+    expect(gpsMenu.outbound[0].body).toContain('गोकुलदास पब्लिक स्कूल');
+    expect(gpsMenu.outbound[0].body).not.toContain('सैनिक स्कूल');
+    expect(gpsMenu.addedTags).toContain('GES_SCHOOL_GPS');
+
+    const gpsAbout = await processGssTurn({
+      state: gpsMenu.nextState,
+      examConfig: baseExamConfig(),
+      text: 'स्कूल के बारे में',
+      payloadId: 'gps_about',
+      inboundMessageId: 'w-ges-gps-about',
+    });
+    expect(gpsAbout.outbound[0].kind).toBe('buttons');
+    expect(gpsAbout.outbound[0].body).toContain('गोकुलदास पब्लिक स्कूल');
+    expect(gpsAbout.outbound[0].body).not.toContain('सैनिक स्कूल');
+    expect(gpsAbout.outbound[0].buttons?.map((b) => b.id)).toContain('ges_choose_school');
+
+    // 4. Selecting Switch School returns to Society selector
+    const back = await processGssTurn({
+      state: gpsAbout.nextState,
+      examConfig: baseExamConfig(),
+      text: 'स्कूल बदलें',
+      payloadId: 'ges_choose_school',
+      inboundMessageId: 'w-ges-switch',
+    });
+    expect(back.outbound[0].kind).toBe('buttons');
+    expect(back.outbound[0].buttons?.map((b) => b.id)).toEqual([
+      'ges_school_gps',
+      'ges_school_gss',
+    ]);
+
+    // 5. Selecting Gokuldas Sainik School enters separate GSS flow
+    const gssMenu = await processGssTurn({
+      state: back.nextState,
+      examConfig: baseExamConfig(),
+      text: 'गोकुलदास सैनिक',
+      payloadId: 'ges_school_gss',
+      inboundMessageId: 'w-ges-gss-1',
+    });
+    expect(gssMenu.nextState.currentModule).toBe('13_school_information_menu');
+    expect(gssMenu.outbound[0].kind).toBe('list');
+    expect(gssMenu.outbound[0].body).toContain('गोकुलदास सैनिक स्कूल');
+    expect(gssMenu.addedTags).toContain('GES_SCHOOL_GSS');
+  });
 });

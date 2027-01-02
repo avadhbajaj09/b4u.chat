@@ -407,6 +407,70 @@ export function buildNodeE3PrioritiesList(
   };
 }
 
+export function buildSocietySchoolSelector(
+  lang: GssResolvedLanguage,
+): GssOutboundMessage {
+  return {
+    kind: 'buttons',
+    body:
+      lang === 'hi'
+        ? 'नमस्कार! 🙏\n*गोकुलदास एजुकेशन सोसाइटी, खरगोन* में आपका स्वागत है।\n\nकृपया चुनें आप किस स्कूल के बारे में जानकारी चाहते हैं:\n1️⃣ गोकुलदास पब्लिक स्कूल (GPS)\n2️⃣ गोकुलदास सैनिक स्कूल (GSS)'
+        : 'Hello! 🙏\nWelcome to *Gokuldas Education Society, Khargone*.\n\nPlease choose which school you would like to enquire about:\n1️⃣ Gokuldas Public School (GPS)\n2️⃣ Gokuldas Sainik School (GSS)',
+    buttons: [
+      {
+        id: 'ges_school_gps',
+        title: lang === 'hi' ? 'गोकुलदास पब्लिक' : 'Gokuldas Public',
+      },
+      {
+        id: 'ges_school_gss',
+        title: lang === 'hi' ? 'गोकुलदास सैनिक' : 'Gokuldas Sainik',
+      },
+    ],
+  };
+}
+
+export function buildGpsMainMenu(
+  lang: GssResolvedLanguage,
+): GssOutboundMessage {
+  return {
+    kind: 'list',
+    body:
+      lang === 'hi'
+        ? 'आप *गोकुलदास पब्लिक स्कूल, खरगोन* के बारे में क्या जानना चाहेंगे?'
+        : 'What would you like to know about *Gokuldas Public School, Khargone*?',
+    buttonLabel: lang === 'hi' ? 'GPS जानकारी' : 'Explore GPS',
+    sections: [
+      {
+        title: lang === 'hi' ? 'गोकुलदास पब्लिक स्कूल' : 'Gokuldas Public School',
+        rows: [
+          { id: 'gps_about', title: lang === 'hi' ? 'स्कूल के बारे में' : 'About GPS' },
+          { id: 'gps_admission', title: lang === 'hi' ? 'एडमिशन जानकारी' : 'Admission Enquiry' },
+          { id: 'gps_leadership', title: lang === 'hi' ? 'प्रिंसिपल और नेतृत्व' : 'Principal & Leadership' },
+          { id: 'gps_fees', title: lang === 'hi' ? 'फीस की जानकारी' : 'Fee Details' },
+          { id: 'gps_visit', title: lang === 'hi' ? 'कैंपस विज़िट' : 'Campus Visit' },
+          { id: 'gps_senior', title: lang === 'hi' ? 'सीनियर से बात करें' : 'Talk to Counsellor' },
+          { id: 'ges_choose_school', title: lang === 'hi' ? 'स्कूल बदलें' : 'Switch School' },
+        ],
+      },
+    ],
+  };
+}
+
+export function buildGpsPostMenuButtons(
+  lang: GssResolvedLanguage,
+  body: string,
+): GssOutboundMessage {
+  return {
+    kind: 'buttons',
+    body,
+    buttons: [
+      { id: 'ges_school_gps', title: lang === 'hi' ? 'GPS मेनू' : 'GPS Menu' },
+      { id: 'gps_senior', title: lang === 'hi' ? 'सीनियर से बात' : 'Talk to Senior' },
+      { id: 'ges_choose_school', title: lang === 'hi' ? 'स्कूल बदलें' : 'Switch School' },
+    ],
+  };
+}
+
 export function buildFlowFMainMenu(
   lang: GssResolvedLanguage,
 ): GssOutboundMessage {

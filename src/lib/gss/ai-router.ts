@@ -32,6 +32,8 @@ import {
   buildFlowJCampusVisit,
   buildG1FeesObjection,
   buildG6HostelConcernsList,
+  buildGpsMainMenu,
+  buildGpsPostMenuButtons,
   buildNodeA1Message,
   buildNodeA2Message,
   buildNodeA3ExamList,
@@ -52,6 +54,7 @@ import {
   buildPostExamInfoButtons,
   buildPostMenuButtons,
   buildSchoolUpdatesConsentMessage,
+  buildSocietySchoolSelector,
   type ScriptOverrides,
 } from './scripts';
 import type {
@@ -248,6 +251,15 @@ const KNOWN_GSS_PAYLOADS = new Set<string>([
   'gss27_visit_yes',
   'gss27_visit_video',
   'gss27_visit_later',
+  'ges_choose_school',
+  'ges_school_gps',
+  'ges_school_gss',
+  'gps_about',
+  'gps_admission',
+  'gps_leadership',
+  'gps_fees',
+  'gps_visit',
+  'gps_senior',
 ]);
 
 const LABEL_TO_PAYLOAD: Record<string, string> = {
@@ -257,6 +269,10 @@ const LABEL_TO_PAYLOAD: Record<string, string> = {
   'no, not applied': 'gss27_not_applied_en',
   'हाँ / yes, applied': 'gss27_applied_bilingual',
   'नहीं / not applied': 'gss27_not_applied_bilingual',
+  'गोकुलदास पब्लिक': 'ges_school_gps',
+  'gokuldas public': 'ges_school_gps',
+  'गोकुलदास सैनिक': 'ges_school_gss',
+  'gokuldas sainik': 'ges_school_gss',
 };
 
 export function normalizePayload(
@@ -285,7 +301,10 @@ export function shouldRouteInboundToGss(args: {
   if (contextTemplateName === 'gss_aissee_2027_application_status_v1_2btn') return true;
   if (state?.campaignMember) return true;
 
-  const lower = text.toLowerCase();
+  const lower = text.trim().toLowerCase();
+  if (/^(hi|hello|namaste|नमस्ते|नमस्कार|hey)$/.test(lower)) {
+    return true;
+  }
   return (
     /aissee|sainik school|सैनिक स्कूल|गोकुलदास|gokuldas|new sainik|old sainik|form bhar|exam 2027|class 9 admission/i.test(
       lower,
@@ -966,6 +985,116 @@ export async function processGssTurn(
           infoText = getKnowledgeAnswer(knowledge, mapKey[canonicalPayload], outLang).text;
         }
         outbound.push(buildPostExamInfoButtons(outLang, infoText));
+        break;
+      }
+
+      case 'ges_choose_school': {
+        state.currentModule = '00_society_welcome';
+        state.currentFlowNode = 'ges_school_selection';
+        outbound.push(buildSocietySchoolSelector(outLang));
+        break;
+      }
+
+      case 'ges_school_gps': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_main_menu';
+        addedTags.push('GES_SCHOOL_GPS');
+        if (state.admissionStage === 'Database imported' || state.admissionStage === 'Template sent' || state.admissionStage === 'Response received') {
+          state.admissionStage = 'School information requested';
+        }
+        outbound.push(buildGpsMainMenu(outLang));
+        break;
+      }
+
+      case 'ges_school_gss': {
+        state.currentModule = '13_school_information_menu';
+        state.currentFlowNode = 'flow_f_main_menu';
+        addedTags.push('GES_SCHOOL_GSS');
+        state = applyScoringAction(state, 'requested_school_info');
+        if (state.admissionStage === 'Exam participation confirmed' || state.admissionStage === 'Response received') {
+          state.admissionStage = 'School information requested';
+        }
+        outbound.push(buildFlowFMainMenu(outLang));
+        break;
+      }
+
+      case 'gps_about': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_about';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push(
+          buildGpsPostMenuButtons(
+            outLang,
+            outLang === 'hi'
+              ? 'गोकुलदास पब्लिक स्कूल, खरगोन (गोकुलदास एजुकेशन सोसाइटी) 2004 से गुणवत्तापूर्ण शिक्षा प्रदान कर रहा है। अधिक जानकारी या प्रवेश प्रक्रिया के लिए आप हमारे एडमिशन काउंसलर से जुड़ सकते हैं।'
+              : 'Gokuldas Public School, Khargone (under Gokuldas Education Society) has been delivering quality education since 2004. Connect with our admissions team for complete school details.',
+          ),
+        );
+        break;
+      }
+
+      case 'gps_admission': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_admission';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push(
+          buildGpsPostMenuButtons(
+            outLang,
+            outLang === 'hi'
+              ? 'गोकुलदास पब्लिक स्कूल, खरगोन में प्रवेश (Admission) की कक्षा, पात्रता और दस्तावेज़ों की सटीक जानकारी के लिए हमारे एडमिशन काउंसलर से सीधे बात करें या कैंपस विज़िट बुक करें।'
+              : 'For exact admission eligibility, classes, and required documents at Gokuldas Public School, Khargone, please connect with our admissions counsellor or schedule a campus visit.',
+          ),
+        );
+        break;
+      }
+
+      case 'gps_leadership': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_leadership';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push(
+          buildGpsPostMenuButtons(
+            outLang,
+            outLang === 'hi'
+              ? 'गोकुलदास पब्लिक स्कूल, खरगोन का नेतृत्व प्रिंसिपल *लेफ्टिनेंट कर्नल अवनीश त्यागी* (पूर्व RIMC देहरादून व पूर्व प्रिंसिपल, राष्ट्रीय मिलिट्री स्कूल अजमेर) और *IIT बॉम्बे* से शिक्षित डायरेक्टर द्वारा किया जाता है।'
+              : 'Gokuldas Public School, Khargone is led by Principal *Lt. Col. Avnish Tyagi* (ex-RIMC Dehradun & former Principal, RMS Ajmer) and an *IIT Bombay* alumnus Director.',
+          ),
+        );
+        break;
+      }
+
+      case 'gps_fees': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_fees';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push(
+          buildGpsPostMenuButtons(
+            outLang,
+            outLang === 'hi'
+              ? 'गोकुलदास पब्लिक स्कूल की कक्षा-वार फीस संरचना और उपलब्ध छात्रवृत्ति की सटीक जानकारी हमारे एडमिशन काउंसलर आपके साथ साझा करेंगे। कृपया *सीनियर से बात* चुनें।'
+              : 'Our admissions counsellor will share the exact class-wise fee structure and details for Gokuldas Public School. Please tap *Talk to Senior*.',
+          ),
+        );
+        break;
+      }
+
+      case 'gps_visit': {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'awaiting_gps_visit_details';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push({
+          kind: 'text',
+          body:
+            outLang === 'hi'
+              ? 'गोकुलदास पब्लिक स्कूल, खरगोन परिसर देखने के लिए स्वागत है! कृपया अपनी पसंदीदा तारीख, समय और आने वाले सदस्यों की संख्या बताएं (जैसे: "कल सुबह 11 बजे, 2 लोग")।'
+              : 'We would be happy to welcome you at Gokuldas Public School, Khargone! Please share your preferred date, time and number of visitors.',
+        });
+        break;
+      }
+
+      case 'gps_senior': {
+        addedTags.push('GES_SCHOOL_GPS');
+        handleCounsellorChatNow();
         break;
       }
 
@@ -1711,7 +1840,11 @@ export async function processGssTurn(
     };
   }
 
-  if (state.currentFlowNode === 'awaiting_visit_details') {
+  if (
+    state.currentFlowNode === 'awaiting_visit_details' ||
+    state.currentFlowNode === 'awaiting_gps_visit_details'
+  ) {
+    const isGpsVisit = state.currentFlowNode === 'awaiting_gps_visit_details';
     const parsed = parseCallbackDateTimeIst(input.text, now, outLang);
     if (!parsed.ok || !parsed.dateIso) {
       outbound.push({
@@ -1737,19 +1870,19 @@ export async function processGssTurn(
       input.text,
     );
     const visitors = visitorsMatch ? Number(visitorsMatch[1]) : null;
-    state.currentModule = '24_campus_visit';
+    state.currentModule = isGpsVisit ? 'gps_public_school' : '24_campus_visit';
     state.campusVisitRequested = true;
     state.campusVisitStatus = 'requested';
     state = applyScoringAction(state, 'requested_campus_visit');
     state.admissionStage = 'Campus visit requested';
-    state.currentFlowNode = 'campus_visit_requested';
-    addedTags.push('GSS27_CAMPUS_VISIT_REQUESTED');
+    state.currentFlowNode = isGpsVisit ? 'gps_campus_visit_requested' : 'campus_visit_requested';
+    addedTags.push(isGpsVisit ? 'GPS_CAMPUS_VISIT_REQUESTED' : 'GSS27_CAMPUS_VISIT_REQUESTED');
     taskToCreate = {
       taskType: 'campus_visit',
       requestedDate: parsed.dateIso,
       requestedTime: parsed.timeLabel ?? null,
       visitorsCount: visitors,
-      summary: `Campus visit request for ${parsed.dateIso} (${parsed.timeLabel})${visitors ? `, visitors: ${visitors}` : ''}.`,
+      summary: `${isGpsVisit ? 'Gokuldas Public School' : 'Gokuldas Sainik School'} campus visit request for ${parsed.dateIso} (${parsed.timeLabel})${visitors ? `, visitors: ${visitors}` : ''}.`,
     };
     outbound.push({
       kind: 'text',
@@ -2048,10 +2181,32 @@ export async function processGssTurn(
       break;
     }
 
-    case 'school_information':
+    case 'school_information': {
+      state.unknownStreak = 0;
+      const lowerInfo = input.text.toLowerCase();
+      if (/public\s*school|पब्लिक स्कूल|\bgps\b/i.test(lowerInfo)) {
+        state.currentModule = 'gps_public_school';
+        state.currentFlowNode = 'gps_main_menu';
+        addedTags.push('GES_SCHOOL_GPS');
+        outbound.push(buildGpsMainMenu(outLang));
+      } else if (/sainik|सैनिक|\bgss\b/i.test(lowerInfo)) {
+        state.currentModule = '13_school_information_menu';
+        state.currentFlowNode = 'flow_f_main_menu';
+        addedTags.push('GES_SCHOOL_GSS');
+        outbound.push(buildFlowFMainMenu(outLang));
+      } else {
+        state.currentModule = '00_society_welcome';
+        state.currentFlowNode = 'ges_school_selection';
+        outbound.push(buildSocietySchoolSelector(outLang));
+      }
+      break;
+    }
+
     case 'greeting': {
       state.unknownStreak = 0;
-      outbound.push(buildFlowFMainMenu(outLang));
+      state.currentModule = '00_society_welcome';
+      state.currentFlowNode = 'ges_school_selection';
+      outbound.push(buildSocietySchoolSelector(outLang));
       break;
     }
 
